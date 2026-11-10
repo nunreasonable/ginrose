@@ -64,6 +64,6 @@ rustPlatform.buildRustPackage {
     homepage = "https://github.com/nunreasonable/ginrose";
     license = lib.licenses.gpl3Plus;
     mainProgram = flavor;
-    platforms = [ "x86_64-linux" ];
+    platforms = [ "x86_64-linux" "aarch64-linux" ];
   };
 }

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the files Ginrose is published as, into dist/:
 #
-#   ginrose-<version>-x86_64.tar.gz   what the Flathub manifest downloads:
+#   ginrose-<version>-<arch>.tar.gz   what the Flathub manifest downloads:
 #     ginrose-<version>/ginrose
 #     ginrose-<version>/LICENSE
 #     ginrose-<version>/me.daeese.apps.ginrose.desktop
@@ -15,7 +15,7 @@
 #
 # With --studio, the same for Ginrose Studio instead:
 #
-#   ginrose-studio-<version>-x86_64.tar.gz
+#   ginrose-studio-<version>-<arch>.tar.gz
 #     ginrose-studio-<version>/ginrose-studio, LICENSE, icons/<size>.png,
 #     me.daeese.apps.ginrose.studio{,.editor}.desktop and its metainfo
 #   me.daeese.apps.ginrose.studio.flatpak
@@ -25,6 +25,9 @@
 # No SDK is needed: the binaries are built on the host, and GNOME 51's runtime
 # has a newer glibc than they need plus SDL 3.4, OpenAL, Vulkan, GTK 4 and
 # libadwaita. --install also installs the bundle for this user.
+#
+# ARCH=aarch64 packages binaries tools/cross.sh built instead, with that
+# CPU's runtime (installed for it) and a bundle named <id>.aarch64.flatpak.
 set -eu
 cd "$(dirname "$0")/.."
 studio=0
@@ -50,17 +53,27 @@ else
     icons=assets/icons
     target=target/flatpak
 fi
-build=$target/build
-repo=$target/repo
-stage=$target/stage/$name-$version
 # Reproducible: the same commit and toolchain give the same binary wherever it
 # is built, so a release can be checked against its source.
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=/ginrose --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
-cargo build --release --locked
+arch=${ARCH:-$(uname -m)}
+if [ "$arch" = "$(uname -m)" ]; then
+    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=/ginrose --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    cargo build --release --locked
+    binary=target/release/$name
+    bundle=dist/$id.flatpak
+else
+    binary=target/$arch-unknown-linux-gnu/release/$name
+    [ "$binary" -nt Cargo.lock ] || { echo "no $binary newer than Cargo.lock: run tools/cross.sh $arch" >&2; exit 1; }
+    bundle=dist/$id.$arch.flatpak
+    target=$target/$arch
+fi
+build=$target/build
+repo=$target/repo
+stage=$target/stage/$name-$version
 
 rm -rf "$stage"
-install -Dm755 "target/release/$name" "$stage/$name"
+install -Dm755 "$binary" "$stage/$name"
 install -Dm644 LICENSE "$stage/LICENSE"
 for file in "$id.desktop" "$id.$client.desktop" "$id.metainfo.xml"; do
     install -Dm644 "flatpak/$file" "$stage/$file"
@@ -75,12 +88,12 @@ for entry in "$id.desktop" "$id.$client.desktop" "$window.desktop"; do
 done
 install -Dm755 packaging/install-files.sh "$stage/install-files.sh"
 mkdir -p dist
-archive="dist/$name-$version-x86_64.tar.gz"
+archive="dist/$name-$version-$arch.tar.gz"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
     -C "$(dirname "$stage")" -cf - "$name-$version" | gzip -9n > "$archive"
 
 rm -rf "$build"
-flatpak build-init "$build" "$id" org.gnome.Platform org.gnome.Platform 51
+flatpak build-init --arch="$arch" "$build" "$id" org.gnome.Platform org.gnome.Platform 51
 files="$build/files"
 install -Dm755 "$stage/$name" "$files/bin/$name"
 install -Dm755 "$rosemary" "$files/bin/rosemary"
@@ -127,11 +140,11 @@ else
         --filesystem=xdg-run/app/com.discordapp.Discord:create \
         --require-version=1.16.0
 fi
-flatpak build-export "$repo" "$build" stable
+flatpak build-export --arch="$arch" "$repo" "$build" stable
 mkdir -p dist
-flatpak build-bundle "$repo" "dist/$id.flatpak" "$id" stable \
+flatpak build-bundle --arch="$arch" "$repo" "$bundle" "$id" stable \
     --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
-sha256sum "$archive" "dist/$id.flatpak"
+sha256sum "$archive" "$bundle"
 if [ "${2:-}" = --install ]; then
-    flatpak install --user -y --noninteractive --reinstall "dist/$id.flatpak"
+    flatpak install --user -y --noninteractive --reinstall "$bundle"
 fi

@@ -15,7 +15,7 @@ License:        GPL-3.0-or-later AND MIT AND Apache-2.0 AND Unicode-3.0 AND ISC 
 URL:            https://github.com/nunreasonable/ginrose
 Source0:        %{url}/archive/refs/tags/v%{version}/%{name}-%{version}.tar.gz
 Source1:        %{name}-%{version}-vendor.tar.xz
-ExclusiveArch:  x86_64
+ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  cargo >= 1.88
 BuildRequires:  rust >= 1.88

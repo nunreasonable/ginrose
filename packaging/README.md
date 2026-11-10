@@ -74,7 +74,7 @@ nix run github:nunreasonable/ginrose#ginrose-studio
 ```
 
 In a system flake, add `ginrose.url = "github:nunreasonable/ginrose"` to the
-inputs and `ginrose.packages.x86_64-linux.ginrose` to
+inputs and `ginrose.packages.<system>.ginrose` (`x86_64-linux` or `aarch64-linux`) to
 `environment.systemPackages`, or use `ginrose.overlays.default`. To use the
 upstream Rosemary instead, set
 `ginrose.inputs.rosemary.url = "github:microlift/rosemary"`.
