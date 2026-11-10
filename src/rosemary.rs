@@ -12,16 +12,18 @@ const OFFICIAL: &str = "https://api.github.com/repos/microlift/rosemary/releases
 /// Ginrose and Ginrose Studio are released from this one repository, each under
 /// its own tags, and the list comes newest first.
 const GINROSE: &str = "https://api.github.com/repos/nunreasonable/ginrose/releases?per_page=50";
-/// Ginrose's build as a release asset: a plain binary, not an AppImage.
+/// This machine's CPU as release assets name it: `x86_64` or `aarch64`.
+const ARCH: &str = std::env::consts::ARCH;
+/// What the name of Ginrose's Rosemary for this system ends in, after the CPU.
 #[cfg(not(target_os = "freebsd"))]
-const FORK_ASSET: &str = "rosemary-ginrose-x86_64";
+const SYSTEM: &str = "";
 #[cfg(target_os = "freebsd")]
-const FORK_ASSET: &str = "rosemary-ginrose-x86_64-freebsd";
-/// The build a release is missing when it has no asset for this system.
+const SYSTEM: &str = "-freebsd";
+/// This system as the message about a missing build names it, after the CPU.
 #[cfg(not(target_os = "freebsd"))]
-const BUILD: &str = "x86_64";
+const SYSTEM_NAME: &str = "";
 #[cfg(target_os = "freebsd")]
-const BUILD: &str = "x86_64 FreeBSD";
+const SYSTEM_NAME: &str = " FreeBSD";
 
 #[derive(Clone, Copy)]
 pub enum Source {
@@ -50,9 +52,14 @@ fn latest_of<'a>(releases: &'a Value, prefix: &str) -> Option<&'a Value> {
 }
 
 pub fn download(source: Source, progress: roblox::Progress) -> Result<std::path::PathBuf, String> {
+    // Ginrose's build is a plain binary, not an AppImage.
     let (api, wanted, what) = match source {
-        Source::Official => (OFFICIAL, "-x86_64.AppImage", "Rosemary"),
-        Source::Ginrose => (GINROSE, FORK_ASSET, "Ginrose's Rosemary"),
+        Source::Official => (OFFICIAL, format!("-{ARCH}.AppImage"), "Rosemary"),
+        Source::Ginrose => (
+            GINROSE,
+            format!("rosemary-ginrose-{ARCH}{SYSTEM}"),
+            "Ginrose's Rosemary",
+        ),
     };
     let agent = roblox::download_agent();
     progress(&format!("Looking up the latest {what}"), None);
@@ -76,8 +83,10 @@ pub fn download(source: Source, progress: roblox::Progress) -> Result<std::path:
         .into_iter()
         .flatten()
         .filter_map(|asset| asset["browser_download_url"].as_str())
-        .find(|url| url.ends_with(wanted))
-        .ok_or(format!("the latest {what} release has no {BUILD} build"))?
+        .find(|url| url.ends_with(&wanted))
+        .ok_or(format!(
+            "the latest {what} release has no {ARCH}{SYSTEM_NAME} build"
+        ))?
         .to_string();
     let target = paths::bundled_rosemary();
     std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
