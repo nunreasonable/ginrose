@@ -87,8 +87,19 @@ xdg-mime default me.daeese.apps.ginrose.player.desktop x-scheme-handler/roblox-p
 
 ### Native packages
 
-Each release also has the official build as an Arch, Debian and RPM package,
-and [`packaging/`](packaging) has recipes that build from source for Arch,
+Each release on the
+[ginrose-flatpak releases page](https://github.com/nunreasonable/ginrose-flatpak/releases/latest)
+also has the official build as a tarball, and as an Arch, Debian and RPM
+package. They need glibc 2.39, GTK 4.14 and libadwaita 1.6 or newer. To
+install the tarball, unpack it and run `sudo ./install-files.sh /` in its folder.
+
+```sh
+sudo pacman -U ginrose-bin-<version>-1-x86_64.pkg.tar.zst   # Arch
+sudo apt install ./ginrose_<version>_amd64.deb              # Debian, Ubuntu
+sudo dnf install ./ginrose-<version>-1.x86_64.rpm           # Fedora
+```
+
+[`packaging/`](packaging) also has recipes that build from source for Arch,
 Fedora and openSUSE, NixOS and Gentoo. See
 [packaging/README.md](packaging/README.md) for what each one needs.
 
