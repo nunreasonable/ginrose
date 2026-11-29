@@ -2,7 +2,7 @@
 
 # The official build from the releases, the same binary the Flatpak runs.
 pkgname=ginrose-bin
-pkgver=26.0.5.1
+pkgver=26.0.6.0
 pkgrel=1
 pkgdesc="Roblox launcher for Linux, built around Rosemary (official build)"
 arch=(x86_64)
@@ -11,7 +11,7 @@ license=(GPL-3.0-or-later)
 depends=(gcc-libs glibc glib2 gtk4 libadwaita)
 options=(!strip !debug)
 source=("https://github.com/nunreasonable/ginrose/releases/download/v$pkgver/ginrose-$pkgver-x86_64.tar.gz")
-sha256sums=('9eb93a51c27830b68b10996ddd3c3c2ec1ba9d52af9804c3156352d07b232f7b')
+sha256sums=('6ae01ae439bf5ade05364c7cd4bd4514e270e09a97f0f717117c76440a62afa3')
 
 _rosemary_optdepends=(
     'rosemary: use the rosemary package instead of a downloaded Rosemary'
