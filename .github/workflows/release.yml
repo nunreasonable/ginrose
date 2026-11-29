@@ -63,9 +63,17 @@ jobs:
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
 
+  # Each CPU is built on its own: GitHub's aarch64 machines build the aarch64
+  # files, with nothing cross-compiled.
   rosemary:
     needs: plan
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     container: debian:trixie
     steps:
       # git, so that the checkout is a repository and `rosemary --version`
@@ -82,13 +90,19 @@ jobs:
       - run: ci/tools/build-rosemary.sh rosemary out
       - uses: actions/upload-artifact@v7
         with:
-          name: rosemary
-          path: out/rosemary-ginrose-x86_64
+          name: rosemary-${{ matrix.arch }}
+          path: out/rosemary-ginrose-${{ matrix.arch }}
           if-no-files-found: error
 
   linux:
     needs: [plan, rosemary]
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     # Fedora, as the releases have been built on: GTK 4.14 and libadwaita 1.6
     # to build against, which Ubuntu 24.04 lacks, and the same toolchain and
     # linker, so that tools/verify-release.sh gets the same binary. Flatpak
@@ -106,12 +120,13 @@ jobs:
           path: src
       - uses: actions/download-artifact@v8
         with:
-          name: rosemary
+          name: rosemary-${{ matrix.arch }}
           path: rosemary
       - working-directory: src
         env:
           SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
           FLAG: ${{ needs.plan.outputs.flag }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -eu
           git config --global --add safe.directory "$PWD"
@@ -119,12 +134,12 @@ jobs:
           . "$HOME/.cargo/env"
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//51
-          chmod 755 ../rosemary/rosemary-ginrose-x86_64
-          tools/flatpak.sh $FLAG ../rosemary/rosemary-ginrose-x86_64
+          chmod 755 ../rosemary/rosemary-ginrose-$ARCH
+          tools/flatpak.sh $FLAG ../rosemary/rosemary-ginrose-$ARCH
           tools/native-packages.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: linux
+          name: linux-${{ matrix.arch }}
           path: |
             src/dist/*.tar.gz
             src/dist/*.flatpak
@@ -143,9 +158,10 @@ jobs:
           path: ci
       - uses: actions/download-artifact@v8
         with:
-          name: linux
+          name: linux-x86_64
           path: linux
-      # The PKGBUILD as it is published, over the tarball just built.
+      # The PKGBUILD as it is published, over the tarball just built. Only
+      # for x86_64: Arch Linux itself is built for nothing else.
       - env:
           NAME: ${{ needs.plan.outputs.name }}
           VERSION: ${{ needs.plan.outputs.version }}

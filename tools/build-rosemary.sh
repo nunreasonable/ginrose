@@ -1,7 +1,8 @@
 #!/bin/sh
-# Build Ginrose's Rosemary as it is released, rosemary-ginrose-x86_64: for any
-# x86-64-v2 CPU, needing glibc 2.39 or newer. Run it as root in a debian:trixie
-# container, from a checkout of this repository:
+# Build Ginrose's Rosemary as it is released, rosemary-ginrose-<arch> for this
+# machine's CPU: for any x86-64-v2 one, or any aarch64 one, needing glibc 2.39
+# or newer. Run it as root in a debian:trixie container, from a checkout of
+# this repository:
 #
 #   tools/build-rosemary.sh path/to/rosemary/checkout out-dir
 #
@@ -15,6 +16,7 @@ src=$(cd "${1:?$usage}" && pwd)
 mkdir -p "${2:?$usage}"
 out=$(cd "$2" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
+arch=$(uname -m)
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -31,12 +33,14 @@ sed 's/.*/void &(void) {}/' "$here/rosemary-curl-symbols.txt" > "$shim/curl.c"
 cc -shared -fPIC -Wl,-soname,libcurl.so.4 -o "$shim/libcurl.so" "$shim/curl.c"
 # pkg-config hands the linker the system's library folder before LIBRARY_PATH,
 # so the system's link to libcurl is the one that must lead to the stub.
-ln -sf "$shim/libcurl.so" /usr/lib/x86_64-linux-gnu/libcurl.so
+ln -sf "$shim/libcurl.so" "/usr/lib/$arch-linux-gnu/libcurl.so"
 
 cd "$src"
-RUSTFLAGS="-C target-cpu=x86-64-v2" CARGO_TARGET_DIR="$out/target" LIBRARY_PATH="$shim" \
+cpu=
+[ "$arch" = x86_64 ] && cpu="-C target-cpu=x86-64-v2"
+RUSTFLAGS="$cpu" CARGO_TARGET_DIR="$out/target" LIBRARY_PATH="$shim" \
     cargo +1.99 build --locked --bin rosemary --profile fullnative
-binary="$out/rosemary-ginrose-x86_64"
+binary="$out/rosemary-ginrose-$arch"
 install -m755 "$out/target/fullnative/rosemary" "$binary"
 
 glibc=$(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n1)
