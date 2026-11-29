@@ -14,7 +14,7 @@ the application ID `me.daeese.apps.ginrose.studio` (and
 ## Fine without asking
 
 - Sharing the official builds unmodified, from
-  [ginrose-flatpak](https://github.com/nunreasonable/ginrose-flatpak),
+  [ginrose-installer](https://github.com/nunreasonable/ginrose-installer),
   [ginrose-studio](https://github.com/nunreasonable/ginrose-studio) or
   Flathub, including in software stores and distribution repositories.
 - Building Ginrose from unmodified source, for yourself or for a distribution
@@ -46,4 +46,4 @@ exploiting is still covered by the second point.
 ## Asking
 
 For anything not covered here, open an issue at
-[ginrose-flatpak](https://github.com/nunreasonable/ginrose-flatpak/issues).
+[ginrose-installer](https://github.com/nunreasonable/ginrose-installer/issues).

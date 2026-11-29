@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install Ginrose for the current user, without Flatpak.
 #
-#   ./install.sh              download the latest release from ginrose-flatpak
+#   ./install.sh              download the latest release from ginrose-installer
 #                             (Ginrose Studio's from ginrose-studio)
 #   ./install.sh --source     build from this checkout instead (needs cargo)
 #   ./install.sh --studio     Ginrose Studio instead of Ginrose (either way)
@@ -13,7 +13,7 @@
 # Nothing is written outside your home folder.
 set -eu
 
-REPO="nunreasonable/ginrose-flatpak"
+REPO="nunreasonable/ginrose-installer"
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 
 say() { printf '\033[1;35m::\033[0m %s\n' "$*"; }

@@ -6,10 +6,15 @@ use std::io::{Read, Write};
 
 use serde_json::Value;
 
-use crate::{paths, roblox};
+use crate::{flavor, paths, roblox};
 
 const OFFICIAL: &str = "https://api.github.com/repos/microlift/rosemary/releases/latest";
-const GINROSE: &str = "https://api.github.com/repos/nunreasonable/ginrose-flatpak/releases/latest";
+const GINROSE: &str =
+    "https://api.github.com/repos/nunreasonable/ginrose-installer/releases/latest";
+/// Ginrose Studio is released from its own repository, at its own pace, so its
+/// Rosemary is the one in its latest release.
+const GINROSE_STUDIO: &str =
+    "https://api.github.com/repos/nunreasonable/ginrose-studio/releases/latest";
 /// Ginrose's build as a release asset: a plain binary, not an AppImage.
 #[cfg(not(target_os = "freebsd"))]
 const FORK_ASSET: &str = "rosemary-ginrose-x86_64";
@@ -25,6 +30,9 @@ pub enum Source {
 pub fn download(source: Source, progress: roblox::Progress) -> Result<std::path::PathBuf, String> {
     let (api, wanted, what) = match source {
         Source::Official => (OFFICIAL, "-x86_64.AppImage", "Rosemary"),
+        Source::Ginrose if flavor::is_studio() => {
+            (GINROSE_STUDIO, FORK_ASSET, "Ginrose's Rosemary")
+        }
         Source::Ginrose => (GINROSE, FORK_ASSET, "Ginrose's Rosemary"),
     };
     let agent = roblox::download_agent();

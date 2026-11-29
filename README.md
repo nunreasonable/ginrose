@@ -53,17 +53,17 @@ Roblox reads local settings from.
 ## Install
 
 Ginrose is not on Flathub yet. Install the official Flatpak from
-[ginrose-flatpak](https://github.com/nunreasonable/ginrose-flatpak), which
+[ginrose-installer](https://github.com/nunreasonable/ginrose-installer), which
 needs [Flatpak](https://flatpak.org/setup/) and an x86_64 computer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose-flatpak/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose-installer/main/install.sh | sh
 ```
 
 The script downloads the latest release, checks it against `SHA256SUMS` and
 installs Ginrose for your user, without root. To install by hand, update or
 uninstall, see the
-[ginrose-flatpak README](https://github.com/nunreasonable/ginrose-flatpak#install).
+[ginrose-installer README](https://github.com/nunreasonable/ginrose-installer#install).
 
 The Flatpak comes with Ginrose's build of Rosemary: upstream
 [main](https://github.com/microlift/rosemary) plus Ginrose's open pull
@@ -88,7 +88,7 @@ xdg-mime default me.daeese.apps.ginrose.player.desktop x-scheme-handler/roblox-p
 ### Native packages
 
 Each release on the
-[ginrose-flatpak releases page](https://github.com/nunreasonable/ginrose-flatpak/releases/latest)
+[ginrose-installer releases page](https://github.com/nunreasonable/ginrose-installer/releases/latest)
 also has the official build as a tarball, and as an Arch, Debian and RPM
 package. They need glibc 2.39, GTK 4.14 and libadwaita 1.6 or newer. To
 install the tarball, unpack it and run `sudo ./install-files.sh /` in its folder.
@@ -247,7 +247,7 @@ name. See [TRADEMARKS.md](TRADEMARKS.md).
 ### Official builds
 
 Official builds come only from
-[ginrose-flatpak](https://github.com/nunreasonable/ginrose-flatpak) for Ginrose
+[ginrose-installer](https://github.com/nunreasonable/ginrose-installer) for Ginrose
 and [ginrose-studio](https://github.com/nunreasonable/ginrose-studio) for
 Ginrose Studio (and Flathub, once they are there). Ginrose's refuse to start a modified Roblox client.
 A build from somewhere else, or a fork that drops that check, is not Ginrose,
