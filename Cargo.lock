@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "ginrose"
-version = "26.0.5"
+version = "26.0.6"
 dependencies = [
  "cms",
  "der",
