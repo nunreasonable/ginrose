@@ -89,14 +89,21 @@ pub fn download_url_for(flavor: Flavor, host: &str, upload: &str) -> String {
     download_url_on(flavor, host, upload, deploy_channel().is_some())
 }
 
-/// Builds of every channel other than LIVE are under `channel/common`.
+/// Builds of every channel other than LIVE are under `channel/common`, and
+/// those for ARM Macs, with arm64 code alone, under `arm64` in each.
 fn download_url_on(flavor: Flavor, host: &str, upload: &str, on_channel: bool) -> String {
     let dir = match on_channel {
         true => "channel/common/mac",
         false => "mac",
     };
-    format!("{host}/{dir}/{upload}-{}", layout_for(flavor).zip)
+    format!("{host}/{dir}{CPU_DIR}/{upload}-{}", layout_for(flavor).zip)
 }
+
+/// The client for this machine's CPU: the x86_64 one is the plain mac build.
+#[cfg(target_arch = "aarch64")]
+const CPU_DIR: &str = "/arm64";
+#[cfg(not(target_arch = "aarch64"))]
+const CPU_DIR: &str = "";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Build {
@@ -471,11 +478,11 @@ mod tests {
         );
         assert_eq!(
             download_url_on(Flavor::Player, CDN[0], "version-212bac6bdccd4673", false),
-            "https://setup.rbxcdn.com/mac/version-212bac6bdccd4673-RobloxPlayer.zip"
+            format!("https://setup.rbxcdn.com/mac{CPU_DIR}/version-212bac6bdccd4673-RobloxPlayer.zip")
         );
         assert_eq!(
             download_url_on(Flavor::Studio, CDN[0], "version-a7baca1cb08a4943", false),
-            "https://setup.rbxcdn.com/mac/version-a7baca1cb08a4943-RobloxStudioApp.zip"
+            format!("https://setup.rbxcdn.com/mac{CPU_DIR}/version-a7baca1cb08a4943-RobloxStudioApp.zip")
         );
         let player = layout_for(Flavor::Player);
         assert_eq!(
@@ -497,7 +504,7 @@ mod tests {
         );
         assert_eq!(
             download_url_on(Flavor::Player, CDN[0], "version-f72abf01b4134489", true),
-            "https://setup.rbxcdn.com/channel/common/mac/version-f72abf01b4134489-RobloxPlayer.zip"
+            format!("https://setup.rbxcdn.com/channel/common/mac{CPU_DIR}/version-f72abf01b4134489-RobloxPlayer.zip")
         );
     }
 }
