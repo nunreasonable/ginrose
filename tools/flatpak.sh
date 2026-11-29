@@ -26,8 +26,8 @@
 # has a newer glibc than they need plus SDL 3.4, OpenAL, Vulkan, GTK 4 and
 # libadwaita. --install also installs the bundle for this user.
 #
-# ARCH=aarch64 packages binaries tools/cross.sh built instead, with that
-# CPU's runtime (installed for it) and a bundle named <id>.aarch64.flatpak.
+# Built for this machine's CPU. The bundle for an aarch64 one is named
+# <id>.aarch64.flatpak, so that both can sit in one release.
 set -eu
 cd "$(dirname "$0")/.."
 studio=0
@@ -56,18 +56,12 @@ fi
 # Reproducible: the same commit and toolchain give the same binary wherever it
 # is built, so a release can be checked against its source.
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
-arch=${ARCH:-$(uname -m)}
-if [ "$arch" = "$(uname -m)" ]; then
-    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=/ginrose --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
-    cargo build --release --locked
-    binary=target/release/$name
-    bundle=dist/$id.flatpak
-else
-    binary=target/$arch-unknown-linux-gnu/release/$name
-    [ "$binary" -nt Cargo.lock ] || { echo "no $binary newer than Cargo.lock: run tools/cross.sh $arch" >&2; exit 1; }
-    bundle=dist/$id.$arch.flatpak
-    target=$target/$arch
-fi
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=/ginrose --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+cargo build --release --locked
+binary=target/release/$name
+arch=$(uname -m)
+bundle=dist/$id.flatpak
+[ "$arch" = x86_64 ] || bundle=dist/$id.$arch.flatpak
 build=$target/build
 repo=$target/repo
 stage=$target/stage/$name-$version
