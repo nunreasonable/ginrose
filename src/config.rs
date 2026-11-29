@@ -167,6 +167,13 @@ impl Config {
             .unwrap_or_default()
     }
 
+    /// The settings as the file holds them now. Unlike `load`, a file that is
+    /// not valid JSON is an error, so that what was written in it by hand is
+    /// not saved over; no file at all is the defaults.
+    pub fn read() -> Result<Config, String> {
+        read_from(&paths::config_file())
+    }
+
     pub fn save(&self) -> std::io::Result<()> {
         let path = paths::config_file();
         std::fs::create_dir_all(path.parent().unwrap())?;
@@ -252,6 +259,15 @@ impl Config {
     }
 }
 
+fn read_from(path: &std::path::Path) -> Result<Config, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|e| format!("{} is not valid JSON: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
 pub struct Effective {
     pub quality: u8,
     pub frame_cap: u32,
@@ -304,6 +320,19 @@ mod tests {
         assert_eq!(player.presentation, "mailbox");
         let saved = serde_json::to_value(&player).unwrap();
         assert!(saved.get("launch_args").is_none());
+    }
+
+    #[test]
+    fn a_file_written_wrong_by_hand_is_an_error_not_the_defaults() {
+        let dir = std::env::temp_dir().join(format!("ginrose-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        assert!(read_from(&path).is_ok());
+        std::fs::write(&path, r#"{"extra_env": {"ROSEMARY_STATS": "1"}}"#).unwrap();
+        assert_eq!(read_from(&path).unwrap().extra_env["ROSEMARY_STATS"], "1");
+        std::fs::write(&path, r#"{"extra_env": {"ROSEMARY_STATS": "1",}}"#).unwrap();
+        assert!(read_from(&path).unwrap_err().contains("not valid JSON"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

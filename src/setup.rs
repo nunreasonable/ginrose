@@ -1,6 +1,7 @@
-//! The first-run setup: Rosemary, Roblox, Discord and the desktop, one page
-//! each, then the launcher. Ginrose Studio's has the same pages for Roblox
-//! Studio, without Discord.
+//! The first-run setup: Rosemary, Roblox, Discord, Rosemary's own settings
+//! and the desktop, one page each, then the launcher. Ginrose Studio's has the
+//! same pages for Roblox Studio, without Discord and Rosemary's settings, which
+//! its Advanced tab has.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -11,7 +12,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use crate::config::Config;
-use crate::{desktop, flavor, paths, roblox, rosemary};
+use crate::{desktop, flavor, integrity, paths, roblox, rosemary};
 
 const LOGO: &[u8] = include_bytes!("../assets/icons/256.png");
 const STUDIO_LOGO: &[u8] = include_bytes!("../assets/studio-icons/256.png");
@@ -42,6 +43,30 @@ pub fn studio_wordmark(height: i32) -> gtk::Picture {
     picture.set_size_request(-1, height);
     picture
 }
+
+/// The Rosemary settings the advanced page has a switch for: the variable, the
+/// value it is set to, and the switch's title and subtitle. Ginrose's own
+/// settings cover the others it sets; any other goes in the settings file.
+const ROSEMARY_SWITCHES: &[(&str, &str, &str, &str)] = &[
+    (
+        "ROSEMARY_PLAIN_CTRL_CLICK",
+        "1",
+        "Control-click is a left click",
+        "For games where Control crouches. Otherwise a left click made while holding Control is a right click, as on a Mac",
+    ),
+    (
+        "ROSEMARY_CONFINE_POINTER",
+        "1",
+        "Keep the pointer in the window",
+        "The pointer cannot leave the window that has focus",
+    ),
+    (
+        "ROSEMARY_DECORATIONS",
+        "server",
+        "Desktop's title bar",
+        "The desktop draws the window's title bar, instead of Rosemary's Mac-style one",
+    ),
+];
 
 fn page(title: &str, text: &str) -> (gtk::Box, gtk::Box) {
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 18);
@@ -360,6 +385,134 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     inner.append(&group);
     stack.add_named(&region_page, Some("region"));
 
+    // Advanced: Rosemary's settings, by switch or in the settings file. The
+    // file can change under the setup while it is open in an editor, so the
+    // setup reads it again before each change and on each page, and never
+    // saves over a file it cannot read.
+    let (advanced_page, inner) = page(
+        "Advanced",
+        "Optional. Rosemary settings that stay off unless asked for. They are environment variables in Ginrose's settings file, under extra_env, where you can also write any other Rosemary allows. They take effect the next time Roblox opens.",
+    );
+    let group = adw::PreferencesGroup::new();
+    let switches: Vec<adw::SwitchRow> = ROSEMARY_SWITCHES
+        .iter()
+        .map(|(_, _, title, subtitle)| {
+            let row = adw::SwitchRow::builder()
+                .title(*title)
+                .subtitle(*subtitle)
+                .build();
+            group.add(&row);
+            row
+        })
+        .collect();
+    let file_row = adw::ActionRow::builder()
+        .title("Settings file")
+        .subtitle(paths::config_file().to_string_lossy())
+        .subtitle_selectable(true)
+        .build();
+    let edit = gtk::Button::with_label("Edit");
+    edit.set_valign(gtk::Align::Center);
+    file_row.add_suffix(&edit);
+    group.add(&file_row);
+    let status = gtk::Label::new(None);
+    status.set_wrap(true);
+    status.add_css_class("error");
+    inner.append(&group);
+    inner.append(&status);
+    // A switch is on when the file has its variable set to its value. A switch
+    // that already shows what the last good read of the file holds has nothing
+    // to change, which is also what keeps setting it from here from looping.
+    let set_in = |config: &Config, name: &str, value: &str| {
+        config.extra_env.get(name).is_some_and(|v| v == value)
+    };
+    let reread = {
+        let (config, switches, status) = (config.clone(), switches.clone(), status.clone());
+        move || -> bool {
+            match Config::read() {
+                Ok(read) => {
+                    let refused: Vec<&str> = read
+                        .extra_env
+                        .keys()
+                        .filter(|name| !integrity::user_variable_allowed(name))
+                        .map(String::as_str)
+                        .collect();
+                    status.set_text(&match refused.as_slice() {
+                        [] => String::new(),
+                        names => format!(
+                            "Roblox will not open while the settings file has {}: Ginrose does not pass on what can load code into Roblox, or Rosemary settings that are its own to set.",
+                            names.join(", ")
+                        ),
+                    });
+                    *config.borrow_mut() = read;
+                    for (row, (name, value, _, _)) in switches.iter().zip(ROSEMARY_SWITCHES) {
+                        row.set_active(set_in(&config.borrow(), name, value));
+                    }
+                    true
+                }
+                Err(e) => {
+                    status.set_text(&format!("{e}. Nothing is saved until it is fixed."));
+                    false
+                }
+            }
+        }
+    };
+    for (row, (name, value, _, _)) in switches.iter().zip(ROSEMARY_SWITCHES) {
+        let (config, status, reread) = (config.clone(), status.clone(), reread.clone());
+        row.connect_active_notify(move |row| {
+            if row.is_active() == set_in(&config.borrow(), name, value) {
+                return;
+            }
+            let saved = Config::read()
+                .map_err(|e| format!("{e}. Nothing is saved until it is fixed."))
+                .and_then(|mut read| {
+                    match row.is_active() {
+                        true => read.extra_env.insert(name.to_string(), value.to_string()),
+                        false => read.extra_env.remove(*name),
+                    };
+                    read.save()
+                        .map_err(|e| format!("Could not save the settings: {e}"))
+                });
+            match saved {
+                // The other switches show what was in the file too.
+                Ok(()) => {
+                    reread();
+                }
+                Err(e) => {
+                    status.set_text(&e);
+                    row.set_active(set_in(&config.borrow(), name, value));
+                }
+            }
+        });
+    }
+    {
+        let (config, status) = (config.clone(), status.clone());
+        edit.connect_clicked(move |button| {
+            // The file is there to open even before anything was saved.
+            if !paths::config_file().exists()
+                && let Err(e) = config.borrow().save()
+            {
+                status.set_text(&format!("Could not save the settings: {e}"));
+                return;
+            }
+            // Asked each time: .json often opens in a browser by default.
+            let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(paths::config_file())));
+            launcher.set_always_ask(true);
+            let status = status.clone();
+            launcher.launch(
+                button.root().and_downcast::<gtk::Window>().as_ref(),
+                None::<&gio::Cancellable>,
+                move |result| {
+                    if let Err(e) = result
+                        && !e.matches(gtk::DialogError::Dismissed)
+                    {
+                        status.set_text(&format!("Could not open the settings file: {e}"));
+                    }
+                },
+            );
+        });
+    }
+    stack.add_named(&advanced_page, Some("advanced"));
+
     // Desktop.
     let (desktop_page, inner) = match studio {
         false => page(
@@ -406,9 +559,11 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
 
     let pages: &[&str] = match (studio, flatpak) {
         (true, _) => &["welcome", "rosemary", "roblox", "desktop"],
-        (false, true) => &["welcome", "roblox", "discord", "region", "desktop"],
+        (false, true) => &[
+            "welcome", "roblox", "discord", "region", "advanced", "desktop",
+        ],
         (false, false) => &[
-            "welcome", "rosemary", "roblox", "discord", "region", "desktop",
+            "welcome", "rosemary", "roblox", "discord", "region", "advanced", "desktop",
         ],
     };
     let index = Rc::new(Cell::new(0usize));
@@ -431,8 +586,13 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
         .build();
     let show = {
         let (stack, back, next, index) = (stack.clone(), back.clone(), next.clone(), index.clone());
+        let reread = reread.clone();
         move || {
             let i = index.get();
+            // Whatever was written in the file meanwhile is kept.
+            if !studio {
+                reread();
+            }
             stack.set_visible_child_name(pages[i]);
             back.set_sensitive(i > 0);
             next.set_label(if i + 1 == pages.len() {
@@ -456,6 +616,11 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
         next.connect_clicked(move |_| {
             if index.get() + 1 < pages.len() {
                 index.set(index.get() + 1);
+                show();
+                return;
+            }
+            if !studio && !reread() {
+                index.set(pages.iter().position(|p| *p == "advanced").unwrap());
                 show();
                 return;
             }
