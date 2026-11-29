@@ -1,0 +1,2 @@
+curl_easy_getinfo
+curl_easy_setopt

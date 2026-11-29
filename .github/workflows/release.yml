@@ -1,0 +1,253 @@
+name: Release
+
+# Pushing a tag vAA.X.Y.Z releases Ginrose, studio-vAA.X.Y.Z Ginrose Studio,
+# with the notes in release-notes/<tag>.md at that tag. Run by hand, it builds
+# a tag's files without publishing them, to check them against a release.
+on:
+  push:
+    tags: ["v[0-9]*", "studio-v[0-9]*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build, vAA.X.Y.Z or studio-vAA.X.Y.Z (nothing is published)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      name: ${{ steps.plan.outputs.name }}
+      title: ${{ steps.plan.outputs.title }}
+      flag: ${{ steps.plan.outputs.flag }}
+      version: ${{ steps.plan.outputs.version }}
+      rosemary: ${{ steps.plan.outputs.rosemary }}
+      epoch: ${{ steps.plan.outputs.epoch }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      - id: plan
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -eu
+          case "$TAG" in
+            studio-v[0-9]*) name=ginrose-studio title="Ginrose Studio" flag=--studio version=${TAG#studio-v} ;;
+            v[0-9]*) name=ginrose title="Ginrose" flag= version=${TAG#v} ;;
+            *) echo "::error::$TAG is neither vAA.X.Y.Z nor studio-vAA.X.Y.Z"; exit 1 ;;
+          esac
+          [ "$(cat VERSION)" = "$version" ] \
+            || { echo "::error::VERSION is $(cat VERSION), the tag $version"; exit 1; }
+          rosemary=$(sed -n 's|.*nunreasonable/rosemary?ref=refs/tags/\([^"]*\)".*|\1|p' flake.nix)
+          [ -n "$rosemary" ] || { echo "::error::flake.nix names no Rosemary tag"; exit 1; }
+          publish=false
+          if [ "$EVENT" = push ]; then
+            publish=true
+            [ -f "release-notes/$TAG.md" ] \
+              || { echo "::error::release-notes/$TAG.md is missing"; exit 1; }
+          fi
+          {
+            echo "tag=$TAG"
+            echo "name=$name"
+            echo "title=$title"
+            echo "flag=$flag"
+            echo "version=$version"
+            echo "rosemary=$rosemary"
+            echo "epoch=$(git log -1 --format=%ct)"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+  rosemary:
+    needs: plan
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      # git, so that the checkout is a repository and `rosemary --version`
+      # can name its commit.
+      - run: apt-get update -qq && apt-get install -y -qq git ca-certificates >/dev/null
+      - uses: actions/checkout@v7
+        with:
+          path: ci
+      - uses: actions/checkout@v7
+        with:
+          repository: nunreasonable/rosemary
+          ref: ${{ needs.plan.outputs.rosemary }}
+          path: rosemary
+      - run: ci/tools/build-rosemary.sh rosemary out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rosemary
+          path: out/rosemary-ginrose-x86_64
+          if-no-files-found: error
+
+  linux:
+    needs: [plan, rosemary]
+    runs-on: ubuntu-24.04
+    # Fedora, as the releases have been built on: GTK 4.14 and libadwaita 1.6
+    # to build against, which Ubuntu 24.04 lacks, and the same toolchain and
+    # linker, so that tools/verify-release.sh gets the same binary. Flatpak
+    # needs the container privileged.
+    container:
+      image: registry.fedoraproject.org/fedora:45
+      options: --privileged
+    steps:
+      - run: >-
+          dnf -q -y install git gcc gtk4-devel libadwaita-devel pkgconf-pkg-config
+          flatpak rpm-build binutils xz tar gzip findutils
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
+          path: src
+      - uses: actions/download-artifact@v8
+        with:
+          name: rosemary
+          path: rosemary
+      - working-directory: src
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
+          FLAG: ${{ needs.plan.outputs.flag }}
+        run: |
+          set -eu
+          git config --global --add safe.directory "$PWD"
+          curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain none
+          . "$HOME/.cargo/env"
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.gnome.Platform//51
+          chmod 755 ../rosemary/rosemary-ginrose-x86_64
+          tools/flatpak.sh $FLAG ../rosemary/rosemary-ginrose-x86_64
+          tools/native-packages.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            src/dist/*.tar.gz
+            src/dist/*.flatpak
+            src/dist/*.deb
+            src/dist/*.rpm
+          if-no-files-found: error
+
+  arch:
+    needs: [plan, linux]
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel git >/dev/null
+      - uses: actions/checkout@v7
+        with:
+          path: ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: linux
+      # The PKGBUILD as it is published, over the tarball just built.
+      - env:
+          NAME: ${{ needs.plan.outputs.name }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
+        run: |
+          set -eu
+          useradd -m build
+          mkdir work
+          tarball=linux/$NAME-$VERSION-x86_64.tar.gz
+          cp "ci/packaging/arch/$NAME-bin/PKGBUILD" "$tarball" work/
+          sum=$(sha256sum "$tarball" | cut -d' ' -f1)
+          sed -i -e "s/^pkgver=.*/pkgver=$VERSION/" -e "s/^sha256sums=.*/sha256sums=('$sum')/" work/PKGBUILD
+          chown -R build work
+          su build -c "cd work && SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH makepkg -d --noconfirm"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arch
+          path: work/*.pkg.tar.zst
+          if-no-files-found: error
+
+  freebsd:
+    needs: plan
+    if: needs.plan.outputs.name == 'ginrose'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
+          path: src
+      - uses: actions/checkout@v7
+        with:
+          repository: nunreasonable/rosemary
+          ref: ${{ needs.plan.outputs.rosemary }}
+          path: rosemary
+      # Built on the oldest FreeBSD release still supported, so it runs on that
+      # release and later ones.
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.4"
+          mem: 12288
+          prepare: |
+            pkg install -y gtk4 libadwaita sdl3 curl libxkbcommon pkgconf cmake gmake bash git rustup-init
+          run: |
+            set -eu
+            rustup-init -y -q --profile minimal --default-toolchain 1.99
+            . "$HOME/.cargo/env"
+            # The synced checkouts are owned by the runner's user, not root.
+            git config --global --add safe.directory '*'
+            cd src
+            tools/package.sh ../rosemary
+            # The workspace is copied back to the runner: leave the builds out.
+            rm -rf target ../rosemary/target
+      - uses: actions/upload-artifact@v7
+        with:
+          name: freebsd
+          path: |
+            src/dist/*-freebsd.tar.gz
+            src/dist/rosemary-ginrose-x86_64-freebsd
+          if-no-files-found: error
+
+  publish:
+    needs: [plan, rosemary, linux, arch, freebsd]
+    # FreeBSD is skipped for Ginrose Studio, which has no FreeBSD build.
+    if: >-
+      always() && needs.linux.result == 'success' && needs.arch.result == 'success'
+      && (needs.freebsd.result == 'success' || needs.freebsd.result == 'skipped')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
+          path: src
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - working-directory: files
+        run: |
+          set -eu
+          sha256sum * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          ls -l
+          cat SHA256SUMS
+      - if: needs.plan.outputs.publish != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: files/*
+      - if: needs.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          TITLE: ${{ needs.plan.outputs.title }} ${{ needs.plan.outputs.version }}
+          NAME: ${{ needs.plan.outputs.name }}
+        run: |
+          set -eu
+          # Ginrose's releases are the repository's latest; Ginrose Studio's
+          # are found by their tags.
+          latest=--latest
+          [ "$NAME" = ginrose ] || latest=--latest=false
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$TITLE" --notes-file "src/release-notes/$TAG.md" "$latest" files/*
