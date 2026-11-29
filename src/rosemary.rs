@@ -9,12 +9,9 @@ use serde_json::Value;
 use crate::{flavor, paths, roblox};
 
 const OFFICIAL: &str = "https://api.github.com/repos/microlift/rosemary/releases/latest";
-const GINROSE: &str =
-    "https://api.github.com/repos/nunreasonable/ginrose-installer/releases/latest";
-/// Ginrose Studio is released from its own repository, at its own pace, so its
-/// Rosemary is the one in its latest release.
-const GINROSE_STUDIO: &str =
-    "https://api.github.com/repos/nunreasonable/ginrose-studio/releases/latest";
+/// Ginrose and Ginrose Studio are released from this one repository, each under
+/// its own tags, and the list comes newest first.
+const GINROSE: &str = "https://api.github.com/repos/nunreasonable/ginrose/releases?per_page=50";
 /// Ginrose's build as a release asset: a plain binary, not an AppImage.
 #[cfg(not(target_os = "freebsd"))]
 const FORK_ASSET: &str = "rosemary-ginrose-x86_64";
@@ -27,17 +24,34 @@ pub enum Source {
     Ginrose,
 }
 
+/// The tags this launcher's releases have: vAA.X.Y.Z for Ginrose,
+/// studio-vAA.X.Y.Z for Ginrose Studio.
+fn tag_prefix() -> &'static str {
+    if flavor::is_studio() { "studio-v" } else { "v" }
+}
+
+/// The newest published release in `releases` whose tag is `prefix` and a
+/// version.
+fn latest_of<'a>(releases: &'a Value, prefix: &str) -> Option<&'a Value> {
+    releases.as_array()?.iter().find(|release| {
+        let published = !release["draft"].as_bool().unwrap_or(false)
+            && !release["prerelease"].as_bool().unwrap_or(false);
+        let tag = release["tag_name"].as_str().unwrap_or("");
+        published
+            && tag
+                .strip_prefix(prefix)
+                .is_some_and(|version| version.starts_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
 pub fn download(source: Source, progress: roblox::Progress) -> Result<std::path::PathBuf, String> {
     let (api, wanted, what) = match source {
         Source::Official => (OFFICIAL, "-x86_64.AppImage", "Rosemary"),
-        Source::Ginrose if flavor::is_studio() => {
-            (GINROSE_STUDIO, FORK_ASSET, "Ginrose's Rosemary")
-        }
         Source::Ginrose => (GINROSE, FORK_ASSET, "Ginrose's Rosemary"),
     };
     let agent = roblox::download_agent();
     progress(&format!("Looking up the latest {what}"), None);
-    let release: Value = agent
+    let answer: Value = agent
         .get(api)
         .header("Accept", "application/vnd.github+json")
         .call()
@@ -45,6 +59,12 @@ pub fn download(source: Source, progress: roblox::Progress) -> Result<std::path:
         .body_mut()
         .read_json()
         .map_err(|e| e.to_string())?;
+    let release = match source {
+        Source::Official => &answer,
+        // The Rosemary a launcher's own latest release came with.
+        Source::Ginrose => latest_of(&answer, tag_prefix())
+            .ok_or(format!("found no {} release", flavor::current().name()))?,
+    };
     let tag = release["tag_name"].as_str().unwrap_or("latest").to_string();
     let url = release["assets"]
         .as_array()
@@ -91,4 +111,24 @@ pub fn download(source: Source, progress: roblox::Progress) -> Result<std::path:
         .map_err(|e| e.to_string())?;
     std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
     Ok(target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_the_newest_published_release_of_its_own_kind() {
+        let releases = serde_json::json!([
+            { "tag_name": "studio-v26.0.7.0", "draft": true, "prerelease": false },
+            { "tag_name": "v26.0.7.0", "draft": false, "prerelease": true },
+            { "tag_name": "studio-v26.0.6.0", "draft": false, "prerelease": false },
+            { "tag_name": "dev-production", "draft": false, "prerelease": false },
+            { "tag_name": "v26.0.5.1", "draft": false, "prerelease": false },
+        ]);
+        let tag = |prefix| latest_of(&releases, prefix).map(|r| r["tag_name"].as_str().unwrap());
+        assert_eq!(tag("v"), Some("v26.0.5.1"));
+        assert_eq!(tag("studio-v"), Some("studio-v26.0.6.0"));
+        assert_eq!(latest_of(&serde_json::json!([]), "v"), None);
+    }
 }

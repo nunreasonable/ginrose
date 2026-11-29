@@ -52,18 +52,30 @@ Roblox reads local settings from.
 
 ## Install
 
-Ginrose is not on Flathub yet. Install the official Flatpak from
-[ginrose-installer](https://github.com/nunreasonable/ginrose-installer), which
-needs [Flatpak](https://flatpak.org/setup/) and an x86_64 computer:
+Ginrose is not on Flathub yet. Its official builds are this repository's
+[releases](https://github.com/nunreasonable/ginrose/releases): Ginrose's are
+tagged `vAA.X.Y.Z`, Ginrose Studio's `studio-vAA.X.Y.Z`. The Flatpak needs
+[Flatpak](https://flatpak.org/setup/) and an x86_64 computer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose-installer/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose/main/install-flatpak.sh | sh
 ```
 
-The script downloads the latest release, checks it against `SHA256SUMS` and
-installs Ginrose for your user, without root. To install by hand, update or
-uninstall, see the
-[ginrose-installer README](https://github.com/nunreasonable/ginrose-installer#install).
+The script downloads the latest Ginrose release, checks it against
+`SHA256SUMS`, installs the GNOME 51 runtime from Flathub and installs Ginrose
+for your user, without root. Run it again to update. To remove Ginrose, run
+`flatpak uninstall --user me.daeese.apps.ginrose`; its data stays in
+`~/.var/app/me.daeese.apps.ginrose` until you delete that folder.
+
+By hand: download `me.daeese.apps.ginrose.flatpak` and `SHA256SUMS` from the
+latest Ginrose release, then:
+
+```sh
+sha256sum -c --ignore-missing SHA256SUMS
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub org.gnome.Platform//51
+flatpak install --user me.daeese.apps.ginrose.flatpak
+```
 
 The Flatpak comes with Ginrose's build of Rosemary: upstream
 [main](https://github.com/microlift/rosemary) plus Ginrose's open pull
@@ -87,9 +99,7 @@ xdg-mime default me.daeese.apps.ginrose.player.desktop x-scheme-handler/roblox-p
 
 ### Native packages
 
-Each release on the
-[ginrose-installer releases page](https://github.com/nunreasonable/ginrose-installer/releases/latest)
-also has the official build as a tarball, and as an Arch, Debian and RPM
+Each Ginrose release also has the official build as a tarball, and as an Arch, Debian and RPM
 package. They need glibc 2.39, GTK 4.14 and libadwaita 1.6 or newer. To
 install the tarball, unpack it and run `sudo ./install-files.sh /` in its folder.
 
@@ -197,12 +207,15 @@ It differs from Ginrose where an editor needs it to:
   first, which is what lets a login link reach the running Studio.
 - No Discord status, frame cap or per-game profiles; those are for playing.
 
-Its installer and official builds are at
-[ginrose-studio](https://github.com/nunreasonable/ginrose-studio):
+Its releases are tagged `studio-vAA.X.Y.Z` in this repository's
+[releases](https://github.com/nunreasonable/ginrose/releases), with the same
+kinds of files as Ginrose's (no FreeBSD build yet). The Flatpak:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose-studio/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose/main/install-flatpak.sh | sh -s -- --studio
 ```
+
+To remove it, run `flatpak uninstall --user me.daeese.apps.ginrose.studio`.
 
 The Flatpak (`me.daeese.apps.ginrose.studio`) has Ginrose's permissions,
 without Discord's socket and with your home folder, so Studio can open and
@@ -246,10 +259,12 @@ name. See [TRADEMARKS.md](TRADEMARKS.md).
 
 ### Official builds
 
-Official builds come only from
-[ginrose-installer](https://github.com/nunreasonable/ginrose-installer) for Ginrose
-and [ginrose-studio](https://github.com/nunreasonable/ginrose-studio) for
-Ginrose Studio (and Flathub, once they are there). Ginrose's refuse to start a modified Roblox client.
+Official builds come only from this repository's
+[releases](https://github.com/nunreasonable/ginrose/releases) (and Flathub,
+once they are there). Releases up to Ginrose 26.0.5.1 and Ginrose Studio
+26.0.6.0 were also published in the
+[ginrose-installer](https://github.com/nunreasonable/ginrose-installer) and
+[ginrose-studio](https://github.com/nunreasonable/ginrose-studio) archives. Ginrose's refuse to start a modified Roblox client.
 A build from somewhere else, or a fork that drops that check, is not Ginrose,
 whatever it calls itself. Ginrose Studio has no such check by design; an
 official build of it is still only one from those places.
@@ -266,8 +281,9 @@ Releases are built reproducibly: the toolchain is pinned in
 release's binary really comes from this source, rebuild its tag and compare:
 
 ```sh
-tools/verify-release.sh 0.2.6
+tools/verify-release.sh v26.0.5.1          # Ginrose
+tools/verify-release.sh studio-v26.0.6.0   # Ginrose Studio
 ```
 
-It downloads the release, checks it against `SHA256SUMS`, builds tag `v0.2.6`,
-and compares the two `ginrose` binaries.
+It downloads the release, checks it against `SHA256SUMS`, builds the tag and
+compares the released binary with the one it built.

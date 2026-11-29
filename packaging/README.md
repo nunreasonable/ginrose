@@ -15,7 +15,7 @@ All of them need GTK 4.14 and libadwaita 1.6 or newer.
 | Distribution | Recipe | What it builds |
 | --- | --- | --- |
 | Arch Linux and derivatives | [`arch/ginrose`](arch/ginrose/PKGBUILD) | `ginrose` and `ginrose-studio`, from source |
-| | [`arch/ginrose-bin`](arch/ginrose-bin/PKGBUILD) | `ginrose-bin` and `ginrose-studio-bin`, the official builds |
+| | [`arch/ginrose-bin`](arch/ginrose-bin/PKGBUILD), [`arch/ginrose-studio-bin`](arch/ginrose-studio-bin/PKGBUILD) | `ginrose-bin` and `ginrose-studio-bin`, the official builds, each at its own release's version |
 | Debian 13, Ubuntu 25.04 and later | [`tools/native-packages.sh`](../tools/native-packages.sh) | `.deb` of the official builds |
 | Fedora, openSUSE Tumbleweed | [`rpm/ginrose.spec`](rpm/ginrose.spec) | `ginrose` and `ginrose-studio`, from source |
 | | [`tools/native-packages.sh`](../tools/native-packages.sh) | `.rpm` of the official builds |

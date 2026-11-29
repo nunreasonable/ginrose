@@ -1,8 +1,8 @@
 #!/bin/sh
 # Install Ginrose for the current user, without Flatpak.
 #
-#   ./install.sh              download the latest release from ginrose-installer
-#                             (Ginrose Studio's from ginrose-studio)
+#   ./install.sh              download the latest release (tags vAA.X.Y.Z;
+#                             Ginrose Studio's are studio-vAA.X.Y.Z)
 #   ./install.sh --source     build from this checkout instead (needs cargo)
 #   ./install.sh --studio     Ginrose Studio instead of Ginrose (either way)
 #
@@ -13,7 +13,10 @@
 # Nothing is written outside your home folder.
 set -eu
 
-REPO="nunreasonable/ginrose-installer"
+REPO="nunreasonable/ginrose"
+# Ginrose and Ginrose Studio are released from the same repository, each
+# under its own tags.
+TAG=v
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 
 say() { printf '\033[1;35m::\033[0m %s\n' "$*"; }
@@ -54,16 +57,18 @@ for arg in "$@"; do
     case "$arg" in
         --source) from_source=1 ;;
         --with-rosemary) with_rosemary=1 ;;
-        --studio) name=ginrose-studio REPO="nunreasonable/ginrose-studio" ;;
+        --studio) name=ginrose-studio TAG=studio-v ;;
         *) die "Unknown option: $arg" ;;
     esac
 done
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/$name"
 
 mkdir -p "$BIN_DIR" "$DATA_DIR/rosemary"
+# The newest file whose name matches $1 in a release of this kind. Releases
+# come newest first, and each file's address holds its release's tag.
 latest() {
-    curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
-        | grep -o "\"browser_download_url\": *\"[^\"]*$1\"" \
+    curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=50" \
+        | grep -o "\"browser_download_url\": *\"[^\"]*/download/$TAG[0-9][^/\"]*/[^\"]*$1\"" \
         | head -n1 | sed 's/.*"\(https[^"]*\)"/\1/'
 }
 
@@ -93,7 +98,7 @@ fi
 if [ "$with_rosemary" = 1 ]; then
     command -v curl >/dev/null || die "curl is needed to download Rosemary."
     url=$(latest "rosemary-ginrose-x86_64$os")
-    [ -n "$url" ] || die "No Rosemary build in the latest release of $REPO."
+    [ -n "$url" ] || die "No Rosemary build in the latest $name release."
     say "Downloading Ginrose's Rosemary"
     curl -fL --progress-bar "$url" -o "$DATA_DIR/rosemary/rosemary.new"
     chmod 755 "$DATA_DIR/rosemary/rosemary.new"

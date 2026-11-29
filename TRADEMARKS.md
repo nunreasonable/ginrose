@@ -13,9 +13,10 @@ the application ID `me.daeese.apps.ginrose.studio` (and
 
 ## Fine without asking
 
-- Sharing the official builds unmodified, from
-  [ginrose-installer](https://github.com/nunreasonable/ginrose-installer),
-  [ginrose-studio](https://github.com/nunreasonable/ginrose-studio) or
+- Sharing the official builds unmodified, from this repository's
+  [releases](https://github.com/nunreasonable/ginrose/releases), the
+  [ginrose-installer](https://github.com/nunreasonable/ginrose-installer) and
+  [ginrose-studio](https://github.com/nunreasonable/ginrose-studio) archives or
   Flathub, including in software stores and distribution repositories.
 - Building Ginrose from unmodified source, for yourself or for a distribution
   package, and calling it Ginrose.
@@ -46,4 +47,4 @@ exploiting is still covered by the second point.
 ## Asking
 
 For anything not covered here, open an issue at
-[ginrose-installer](https://github.com/nunreasonable/ginrose-installer/issues).
+[nunreasonable/ginrose](https://github.com/nunreasonable/ginrose/issues).

@@ -1,22 +1,17 @@
 # Maintainer: nunreasonable <rafaelpasquarella@gmail.com>
 
-# The official builds from the releases, the same binaries the Flatpaks run.
-pkgbase=ginrose-bin
-pkgname=(ginrose-bin ginrose-studio-bin)
+# The official build from the releases, the same binary the Flatpak runs.
+pkgname=ginrose-bin
 pkgver=26.0.5.1
 pkgrel=1
-pkgdesc="Roblox and Roblox Studio launchers for Linux, built around Rosemary (official builds)"
+pkgdesc="Roblox launcher for Linux, built around Rosemary (official build)"
 arch=(x86_64)
 url="https://github.com/nunreasonable/ginrose"
 license=(GPL-3.0-or-later)
 depends=(gcc-libs glibc glib2 gtk4 libadwaita)
 options=(!strip !debug)
-source=(
-    "https://github.com/nunreasonable/ginrose-installer/releases/download/v$pkgver/ginrose-$pkgver-x86_64.tar.gz"
-    "https://github.com/nunreasonable/ginrose-studio/releases/download/v$pkgver/ginrose-studio-$pkgver-x86_64.tar.gz"
-)
-sha256sums=('9eb93a51c27830b68b10996ddd3c3c2ec1ba9d52af9804c3156352d07b232f7b'
-            '532d60db2877afb823c7aa1eb57cc9dee16a753bd52486de39839659f9c3b63e')
+source=("https://github.com/nunreasonable/ginrose/releases/download/v$pkgver/ginrose-$pkgver-x86_64.tar.gz")
+sha256sums=('9eb93a51c27830b68b10996ddd3c3c2ec1ba9d52af9804c3156352d07b232f7b')
 
 _rosemary_optdepends=(
     'rosemary: use the rosemary package instead of a downloaded Rosemary'
@@ -26,24 +21,10 @@ _rosemary_optdepends=(
     'xdg-utils: open Roblox links from the browser'
 )
 
-package_ginrose-bin() {
-    pkgdesc="Roblox launcher for Linux, built around Rosemary (official build)"
+package() {
     optdepends=("${_rosemary_optdepends[@]}")
     provides=(ginrose)
     conflicts=(ginrose)
     cd "ginrose-$pkgver"
-    ./install-files.sh "$pkgdir"
-}
-
-package_ginrose-studio-bin() {
-    pkgdesc="Roblox Studio launcher for Linux, built around Rosemary (official build)"
-    optdepends=(
-        "${_rosemary_optdepends[@]}"
-        'webkitgtk-6.0: Roblox Studio login in a downloaded Rosemary'
-        'glib-networking: Roblox Studio login in a downloaded Rosemary'
-    )
-    provides=(ginrose-studio)
-    conflicts=(ginrose-studio)
-    cd "ginrose-studio-$pkgver"
     ./install-files.sh "$pkgdir"
 }

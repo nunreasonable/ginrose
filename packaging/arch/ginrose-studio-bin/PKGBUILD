@@ -1,0 +1,34 @@
+# Maintainer: nunreasonable <rafaelpasquarella@gmail.com>
+
+# The official build from the releases, the same binary the Flatpak runs.
+pkgname=ginrose-studio-bin
+pkgver=26.0.6.0
+pkgrel=1
+pkgdesc="Roblox Studio launcher for Linux, built around Rosemary (official build)"
+arch=(x86_64)
+url="https://github.com/nunreasonable/ginrose"
+license=(GPL-3.0-or-later)
+depends=(gcc-libs glibc glib2 gtk4 libadwaita)
+options=(!strip !debug)
+source=("https://github.com/nunreasonable/ginrose/releases/download/studio-v$pkgver/ginrose-studio-$pkgver-x86_64.tar.gz")
+sha256sums=('1e108d2e68302e0690cea69b5a5f2d615e9a73d2ce520b97f49d1b9198ca2fa6')
+
+_rosemary_optdepends=(
+    'rosemary: use the rosemary package instead of a downloaded Rosemary'
+    'sdl3: needed by a downloaded Rosemary (3.4 or newer)'
+    'openal: sound in a downloaded Rosemary'
+    'vulkan-icd-loader: Metal in a downloaded Rosemary'
+    'xdg-utils: open Roblox links from the browser'
+)
+
+package() {
+    optdepends=(
+        "${_rosemary_optdepends[@]}"
+        'webkitgtk-6.0: Roblox Studio login in a downloaded Rosemary'
+        'glib-networking: Roblox Studio login in a downloaded Rosemary'
+    )
+    provides=(ginrose-studio)
+    conflicts=(ginrose-studio)
+    cd "ginrose-studio-$pkgver"
+    ./install-files.sh "$pkgdir"
+}
