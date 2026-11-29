@@ -29,6 +29,9 @@ command -v cargo >/dev/null || {
 shim=$(mktemp -d)
 sed 's/.*/void &(void) {}/' "$here/rosemary-curl-symbols.txt" > "$shim/curl.c"
 cc -shared -fPIC -Wl,-soname,libcurl.so.4 -o "$shim/libcurl.so" "$shim/curl.c"
+# pkg-config hands the linker the system's library folder before LIBRARY_PATH,
+# so the system's link to libcurl is the one that must lead to the stub.
+ln -sf "$shim/libcurl.so" /usr/lib/x86_64-linux-gnu/libcurl.so
 
 cd "$src"
 RUSTFLAGS="-C target-cpu=x86-64-v2" CARGO_TARGET_DIR="$out/target" LIBRARY_PATH="$shim" \
