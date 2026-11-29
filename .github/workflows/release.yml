@@ -1,12 +1,13 @@
 name: Release
 
-# Pushing a tag vAA.X.Y.Z releases Ginrose, studio-vAA.X.Y.Z Ginrose Studio,
-# with the notes in release-notes/<tag>.md at that tag. Run by hand, it builds
+# Pushing a tag vAA.X.Y.Z releases Ginrose, studio-vAA.X.Y.Z Ginrose Studio
+# and ginrose-arm64-AA.X.Y.Z a pre-release of Ginrose with the aarch64 files
+# alone, with the notes in release-notes/<tag>.md at that tag. Run by hand, it builds
 # a tag's files without publishing them, to check them against a release, or
 # a branch's in the tag's place, to try it out.
 on:
   push:
-    tags: ["v[0-9]*", "studio-v[0-9]*"]
+    tags: ["v[0-9]*", "studio-v[0-9]*", "ginrose-arm64-[0-9]*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -32,6 +33,8 @@ jobs:
       rosemary: ${{ steps.plan.outputs.rosemary }}
       epoch: ${{ steps.plan.outputs.epoch }}
       publish: ${{ steps.plan.outputs.publish }}
+      arm_only: ${{ steps.plan.outputs.arm_only }}
+      cpus: ${{ steps.plan.outputs.cpus }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,11 +46,17 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -eu
+          arm_only=false
           case "$TAG" in
             studio-v[0-9]*) name=ginrose-studio title="Ginrose Studio" flag=--studio version=${TAG#studio-v} ;;
             v[0-9]*) name=ginrose title="Ginrose" flag= version=${TAG#v} ;;
-            *) echo "::error::$TAG is neither vAA.X.Y.Z nor studio-vAA.X.Y.Z"; exit 1 ;;
+            ginrose-arm64-[0-9]*) name=ginrose title="Ginrose ARM64" flag= version=${TAG#ginrose-arm64-} arm_only=true ;;
+            *) echo "::error::$TAG is not vAA.X.Y.Z, studio-vAA.X.Y.Z or ginrose-arm64-AA.X.Y.Z"; exit 1 ;;
           esac
+          x86='{"arch":"x86_64","runner":"ubuntu-24.04"}'
+          arm='{"arch":"aarch64","runner":"ubuntu-24.04-arm"}'
+          cpus="[$x86,$arm]"
+          [ "$arm_only" = false ] || cpus="[$arm]"
           [ "$(cat VERSION)" = "$version" ] \
             || { echo "::error::VERSION is $(cat VERSION), the tag $version"; exit 1; }
           rosemary=$(sed -n 's|.*nunreasonable/rosemary?ref=refs/tags/\([^"]*\)".*|\1|p' flake.nix)
@@ -68,6 +77,8 @@ jobs:
             echo "rosemary=$rosemary"
             echo "epoch=$(git log -1 --format=%ct)"
             echo "publish=$publish"
+            echo "arm_only=$arm_only"
+            echo "cpus=$cpus"
           } >> "$GITHUB_OUTPUT"
 
   # Each CPU is built on its own: GitHub's aarch64 machines build the aarch64
@@ -77,9 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: x86_64, runner: ubuntu-24.04 }
-          - { arch: aarch64, runner: ubuntu-24.04-arm }
+        include: ${{ fromJSON(needs.plan.outputs.cpus) }}
     runs-on: ${{ matrix.runner }}
     container: debian:trixie
     steps:
@@ -106,9 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: x86_64, runner: ubuntu-24.04 }
-          - { arch: aarch64, runner: ubuntu-24.04-arm }
+        include: ${{ fromJSON(needs.plan.outputs.cpus) }}
     runs-on: ${{ matrix.runner }}
     # Fedora, as the releases have been built on: GTK 4.14 and libadwaita 1.6
     # to build against, which Ubuntu 24.04 lacks, and the same toolchain and
@@ -156,6 +163,7 @@ jobs:
 
   arch:
     needs: [plan, linux]
+    if: needs.plan.outputs.arm_only != 'true'
     runs-on: ubuntu-24.04
     container: archlinux:latest
     steps:
@@ -191,7 +199,7 @@ jobs:
 
   freebsd:
     needs: plan
-    if: needs.plan.outputs.name == 'ginrose'
+    if: needs.plan.outputs.name == 'ginrose' && needs.plan.outputs.arm_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -232,9 +240,11 @@ jobs:
 
   publish:
     needs: [plan, rosemary, linux, arch, freebsd]
-    # FreeBSD is skipped for Ginrose Studio, which has no FreeBSD build.
+    # FreeBSD is skipped for Ginrose Studio, which has no FreeBSD build, and
+    # FreeBSD and Arch for an aarch64 pre-release.
     if: >-
-      always() && needs.linux.result == 'success' && needs.arch.result == 'success'
+      always() && needs.linux.result == 'success'
+      && (needs.arch.result == 'success' || needs.arch.result == 'skipped')
       && (needs.freebsd.result == 'success' || needs.freebsd.result == 'skipped')
     runs-on: ubuntu-24.04
     permissions:
@@ -266,11 +276,14 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
           TITLE: ${{ needs.plan.outputs.title }} ${{ needs.plan.outputs.version }}
           NAME: ${{ needs.plan.outputs.name }}
+          ARM_ONLY: ${{ needs.plan.outputs.arm_only }}
         run: |
           set -eu
           # Ginrose's releases are the repository's latest; Ginrose Studio's
-          # are found by their tags.
+          # are found by their tags, and an aarch64 pre-release is only a
+          # pre-release.
           latest=--latest
           [ "$NAME" = ginrose ] || latest=--latest=false
+          [ "$ARM_ONLY" = false ] || latest="--latest=false --prerelease"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$TITLE" --notes-file "src/release-notes/$TAG.md" "$latest" files/*
+            --title "$TITLE" --notes-file "src/release-notes/$TAG.md" $latest files/*
