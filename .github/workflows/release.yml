@@ -2,7 +2,8 @@ name: Release
 
 # Pushing a tag vAA.X.Y.Z releases Ginrose, studio-vAA.X.Y.Z Ginrose Studio,
 # with the notes in release-notes/<tag>.md at that tag. Run by hand, it builds
-# a tag's files without publishing them, to check them against a release.
+# a tag's files without publishing them, to check them against a release, or
+# a branch's in the tag's place, to try it out.
 on:
   push:
     tags: ["v[0-9]*", "studio-v[0-9]*"]
@@ -11,6 +12,9 @@ on:
       tag:
         description: Tag to build, vAA.X.Y.Z or studio-vAA.X.Y.Z (nothing is published)
         required: true
+      ref:
+        description: Branch or commit to build in the tag's place, to try it out
+        required: false
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
+      ref: ${{ steps.plan.outputs.ref }}
       name: ${{ steps.plan.outputs.name }}
       title: ${{ steps.plan.outputs.title }}
       flag: ${{ steps.plan.outputs.flag }}
@@ -30,10 +35,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref_name }}
+          ref: ${{ inputs.ref || inputs.tag || github.ref_name }}
       - id: plan
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
+          REF: ${{ inputs.ref || inputs.tag || github.ref_name }}
           EVENT: ${{ github.event_name }}
         run: |
           set -eu
@@ -54,6 +60,7 @@ jobs:
           fi
           {
             echo "tag=$TAG"
+            echo "ref=$REF"
             echo "name=$name"
             echo "title=$title"
             echo "flag=$flag"
@@ -102,7 +109,7 @@ jobs:
           flatpak rpm-build binutils xz tar gzip findutils
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.tag }}
+          ref: ${{ needs.plan.outputs.ref }}
           path: src
       - uses: actions/download-artifact@v8
         with:
@@ -168,13 +175,12 @@ jobs:
 
   freebsd:
     needs: plan
-    if: needs.plan.outputs.name == 'ginrose'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.tag }}
+          ref: ${{ needs.plan.outputs.ref }}
           path: src
       - uses: actions/checkout@v7
         with:
@@ -196,7 +202,7 @@ jobs:
             # The synced checkouts are owned by the runner's user, not root.
             git config --global --add safe.directory '*'
             cd src
-            tools/package.sh ../rosemary
+            tools/package.sh ${{ needs.plan.outputs.flag }} ../rosemary
             # The workspace is copied back to the runner: leave the builds out.
             rm -rf target ../rosemary/target
       - uses: actions/upload-artifact@v7
@@ -209,10 +215,6 @@ jobs:
 
   publish:
     needs: [plan, rosemary, linux, arch, freebsd]
-    # FreeBSD is skipped for Ginrose Studio, which has no FreeBSD build.
-    if: >-
-      always() && needs.linux.result == 'success' && needs.arch.result == 'success'
-      && (needs.freebsd.result == 'success' || needs.freebsd.result == 'skipped')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

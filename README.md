@@ -209,13 +209,21 @@ It differs from Ginrose where an editor needs it to:
 
 Its releases are tagged `studio-vAA.X.Y.Z` in this repository's
 [releases](https://github.com/nunreasonable/ginrose/releases), with the same
-kinds of files as Ginrose's (no FreeBSD build yet). The Flatpak:
+kinds of files as Ginrose's. The Flatpak:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose/main/install-flatpak.sh | sh -s -- --studio
 ```
 
 To remove it, run `flatpak uninstall --user me.daeese.apps.ginrose.studio`.
+
+On FreeBSD it is installed natively, as Ginrose is. Studio's start page and
+login need WebKitGTK 6, which Rosemary loads:
+
+```sh
+sudo pkg install gtk4 libadwaita sdl3 curl mesa-libs dejavu webkit2-gtk_60 glib-networking
+fetch -o - https://raw.githubusercontent.com/nunreasonable/ginrose/main/install.sh | sh -s -- --studio --with-rosemary
+```
 
 The Flatpak (`me.daeese.apps.ginrose.studio`) has Ginrose's permissions,
 without Discord's socket and with your home folder, so Studio can open and

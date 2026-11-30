@@ -3,10 +3,11 @@
 #   ginrose-<version>-x86_64.tar.gz   the launcher, its installer and README
 #   rosemary-ginrose-x86_64           Rosemary from the fork, when given its checkout
 #
-# On FreeBSD both names end in -freebsd. Build there on the oldest FreeBSD
+# With --studio, ginrose-studio-<version>-x86_64.tar.gz instead of the first.
+# On FreeBSD the names end in -freebsd. Build there on the oldest FreeBSD
 # release still supported: binaries run on that release and later ones only.
 #
-#   tools/package.sh [path/to/rosemary/checkout]
+#   tools/package.sh [--studio] [path/to/rosemary/checkout]
 #
 # Rosemary is built for any x86-64-v2 CPU (2009 onwards) rather than this one,
 # with the fork's link-time optimised profile.
@@ -14,14 +15,19 @@ set -eu
 cd "$(dirname "$0")/.."
 # AA.X.Y.Z: the year, then major, features and fixes. Cargo.toml holds AA.X.Y.
 version=$(cat VERSION)
+name=ginrose
+if [ "${1:-}" = --studio ]; then
+    name=ginrose-studio
+    shift
+fi
 cargo build --release
 case "$(uname -s)" in
     FreeBSD) os=-freebsd ;;
     *) os= ;;
 esac
-out="dist/ginrose-$version-x86_64$os"
+out="dist/$name-$version-x86_64$os"
 rm -rf "$out" && mkdir -p "$out"
-install -m755 target/release/ginrose "$out/ginrose"
+install -m755 "target/release/$name" "$out/$name"
 cp install.sh README.md LICENSE "$out/"
 tar -czf "$out.tar.gz" -C "$out" .
 files="$out.tar.gz"
