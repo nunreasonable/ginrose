@@ -38,7 +38,16 @@ pub fn gpus_in_vms() -> Vec<String> {
 }
 
 /// NVIDIA's Vulkan driver manifest, when the proprietary driver is installed.
+/// NVIDIA's Vulkan driver, when there is an NVIDIA GPU for it to drive. With
+/// the driver installed and no such GPU, as in a virtual machine set up for
+/// passthrough, limiting Vulkan to it would leave Vulkan with no driver at all.
 pub fn nvidia_icd() -> Option<PathBuf> {
+    let gpu = Path::new("/dev/nvidia0").exists()
+        || std::fs::read_dir("/proc/driver/nvidia/gpus")
+            .is_ok_and(|mut gpus| gpus.next().is_some());
+    if !gpu {
+        return None;
+    }
     [
         "/usr/share/vulkan/icd.d/nvidia_icd.x86_64.json",
         "/usr/share/vulkan/icd.d/nvidia_icd.json",
@@ -96,8 +105,8 @@ pub fn check(config: &crate::config::Config, rosemary: Option<&Path>) -> Vec<War
     }
     if config.nvidia_only && nvidia_icd().is_none() {
         warnings.push(Warning {
-            title: "NVIDIA's Vulkan driver was not found".into(),
-            detail: "\"NVIDIA only\" is on, but there is no NVIDIA Vulkan driver; Vulkan picks a GPU by itself.".into(),
+            title: "No NVIDIA GPU was found".into(),
+            detail: "\"NVIDIA only\" is on, but there is no NVIDIA GPU with NVIDIA's Vulkan driver; Vulkan picks a GPU by itself.".into(),
         });
     }
     // The Flatpak can neither see mpvpaper nor write its pause list.
