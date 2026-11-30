@@ -66,6 +66,12 @@ const ROSEMARY_SWITCHES: &[(&str, &str, &str, &str)] = &[
         "Desktop's title bar",
         "The desktop draws the window's title bar, instead of Rosemary's Mac-style one",
     ),
+    (
+        "ROSEMARY_METAL_RECORD_THREAD",
+        "1",
+        "Translate Metal on a thread of its own",
+        "Experimental, Ginrose's Rosemary only. Takes the translation off the game's thread but costs more for each draw, so most games run slower with it: compare before keeping it",
+    ),
 ];
 
 fn page(title: &str, text: &str) -> (gtk::Box, gtk::Box) {
