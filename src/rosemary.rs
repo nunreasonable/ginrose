@@ -17,6 +17,11 @@ const GINROSE: &str = "https://api.github.com/repos/nunreasonable/ginrose/releas
 const FORK_ASSET: &str = "rosemary-ginrose-x86_64";
 #[cfg(target_os = "freebsd")]
 const FORK_ASSET: &str = "rosemary-ginrose-x86_64-freebsd";
+/// The build a release is missing when it has no asset for this system.
+#[cfg(not(target_os = "freebsd"))]
+const BUILD: &str = "x86_64";
+#[cfg(target_os = "freebsd")]
+const BUILD: &str = "x86_64 FreeBSD";
 
 #[derive(Clone, Copy)]
 pub enum Source {
@@ -72,7 +77,7 @@ pub fn download(source: Source, progress: roblox::Progress) -> Result<std::path:
         .flatten()
         .filter_map(|asset| asset["browser_download_url"].as_str())
         .find(|url| url.ends_with(wanted))
-        .ok_or(format!("the latest {what} release has no x86_64 build"))?
+        .ok_or(format!("the latest {what} release has no {BUILD} build"))?
         .to_string();
     let target = paths::bundled_rosemary();
     std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
