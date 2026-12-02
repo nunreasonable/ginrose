@@ -28,10 +28,13 @@ case "$(uname -s)" in
     FreeBSD) os=-freebsd libs="ldconfig -r" ;;
     *) die "Ginrose runs on Linux and FreeBSD." ;;
 esac
+# The CPU as release files name it. FreeBSD's are built for x86_64 only.
 case "$(uname -m)" in
-    x86_64 | amd64) ;;
-    *) die "Ginrose is built for x86_64 for now." ;;
+    x86_64 | amd64) arch=x86_64 ;;
+    aarch64 | arm64) arch=aarch64 ;;
+    *) die "Ginrose is built for x86_64 and aarch64." ;;
 esac
+[ "$os$arch" != -freebsdaarch64 ] || die "Ginrose is built for x86_64 FreeBSD only."
 
 missing=""
 for lib in libgtk-4.so.1 libadwaita-1.so.0; do
@@ -84,7 +87,7 @@ else
     trap 'rm -rf "$tmp"' EXIT
     say "Finding the latest release"
     # A digit after the name, so Ginrose's never matches Ginrose Studio's.
-    url=$(latest "$name-[0-9][^\"]*x86_64$os\\.tar\\.gz")
+    url=$(latest "$name-[0-9][^\"]*$arch$os\\.tar\\.gz")
     [ -n "$url" ] || die "No $name release found for $REPO."
     say "Downloading $(basename "$url")"
     curl -fL --progress-bar "$url" -o "$tmp/$name.tar.gz"
@@ -97,7 +100,7 @@ fi
 
 if [ "$with_rosemary" = 1 ]; then
     command -v curl >/dev/null || die "curl is needed to download Rosemary."
-    url=$(latest "rosemary-ginrose-x86_64$os")
+    url=$(latest "rosemary-ginrose-$arch$os")
     [ -n "$url" ] || die "No Rosemary build in the latest $name release."
     say "Downloading Ginrose's Rosemary"
     curl -fL --progress-bar "$url" -o "$DATA_DIR/rosemary/rosemary.new"

@@ -55,7 +55,7 @@ Roblox reads local settings from.
 Ginrose is not on Flathub yet. Its official builds are this repository's
 [releases](https://github.com/nunreasonable/ginrose/releases): Ginrose's are
 tagged `vAA.X.Y.Z`, Ginrose Studio's `studio-vAA.X.Y.Z`. The Flatpak needs
-[Flatpak](https://flatpak.org/setup/) and an x86_64 computer:
+[Flatpak](https://flatpak.org/setup/) and an x86_64 or aarch64 (ARM64) computer:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose/main/install-flatpak.sh | sh
@@ -108,6 +108,12 @@ sudo pacman -U ginrose-bin-<version>-1-x86_64.pkg.tar.zst   # Arch
 sudo apt install ./ginrose_<version>_amd64.deb              # Debian, Ubuntu
 sudo dnf install ./ginrose-<version>-1.x86_64.rpm           # Fedora
 ```
+
+On an aarch64 (ARM64) computer the tarball, the Flatpak (`.aarch64.flatpak`)
+and the Debian and RPM packages are built for it too (`_arm64.deb`,
+`.aarch64.rpm`), and so is Ginrose's Rosemary (`rosemary-ginrose-aarch64`);
+Arch Linux has no aarch64 build. They are built on GitHub's ARM machines and
+have not been tried on ARM hardware yet.
 
 [`packaging/`](packaging) also has recipes that build from source for Arch,
 Fedora and openSUSE, NixOS and Gentoo. See

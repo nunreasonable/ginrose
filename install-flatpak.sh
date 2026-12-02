@@ -30,13 +30,18 @@ for arg in "$@"; do
         *) printf 'Unknown option: %s\n' "$arg" >&2; exit 1 ;;
     esac
 done
-BUNDLE="$APP.flatpak"
+# The aarch64 bundle carries the CPU in its name, the x86_64 one does not.
+case "$(uname -m)" in
+    x86_64) BUNDLE="$APP.flatpak" ;;
+    aarch64) BUNDLE="$APP.aarch64.flatpak" ;;
+    *) BUNDLE= ;;
+esac
 
 say() { printf '\033[1;35m::\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m!!\033[0m %s\n' "$*" >&2; exit 1; }
 
 [ "$(uname -s)" = Linux ] || die "$NAME runs on Linux."
-[ "$(uname -m)" = x86_64 ] || die "$NAME is built for x86_64 for now."
+[ -n "$BUNDLE" ] || die "$NAME is built for x86_64 and aarch64."
 command -v flatpak >/dev/null || die "Install Flatpak first: https://flatpak.org/setup/"
 command -v curl >/dev/null || die "curl is needed to download $NAME."
 command -v sha256sum >/dev/null || die "sha256sum is needed to check the download."
