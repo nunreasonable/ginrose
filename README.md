@@ -137,6 +137,19 @@ which FreeBSD's `gtk4` package doesn't bring: without one, Ginrose's window has
 no text at all (`dejavu` above is enough). FreeBSD support is newer than
 Linux's, both in Rosemary and in Ginrose, so expect rough edges.
 
+### OpenBSD
+
+Ginrose builds and opens on OpenBSD, and each release has an OpenBSD build of
+it, the file whose name ends in `-openbsd`. Rosemary does not run on OpenBSD
+yet, though, so Roblox cannot be played there: the setup says so, and the
+install script refuses `--with-rosemary`. The build is for the OpenBSD release
+it was made on (8.0 for now), as OpenBSD runs a program only on that release.
+
+```sh
+doas pkg_add gtk+4 libadwaita curl
+ftp -o - https://raw.githubusercontent.com/nunreasonable/ginrose/main/install.sh | sh
+```
+
 ### Building the Flatpak
 
 ```sh

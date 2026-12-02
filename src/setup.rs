@@ -244,10 +244,15 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
         fetch_fork.set_visible(false);
     }
     // The official Rosemary is released only as a Linux AppImage; Ginrose's
-    // build is released for FreeBSD too.
+    // build is released for FreeBSD too. Neither runs on OpenBSD yet.
     if cfg!(target_os = "freebsd") {
         fetch.set_visible(false);
         fetch_fork.add_css_class("suggested-action");
+    }
+    if cfg!(target_os = "openbsd") {
+        fetch.set_visible(false);
+        fetch_fork.set_visible(false);
+        line.set_text("Rosemary does not run on OpenBSD yet, so Roblox cannot be played here.");
     }
     {
         let config = config.clone();

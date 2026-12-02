@@ -238,13 +238,48 @@ jobs:
             src/dist/rosemary-ginrose-x86_64-freebsd
           if-no-files-found: error
 
+  openbsd:
+    needs: plan
+    # Ginrose alone: Rosemary does not run on OpenBSD yet. Built on the newest
+    # release, as OpenBSD runs a program only on the release it was built on.
+    if: needs.plan.outputs.name == 'ginrose' && needs.plan.outputs.arm_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          path: src
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          release: "8.0"
+          mem: 12288
+          prepare: |
+            pkg_add -I rust gtk+4 libadwaita
+          run: |
+            set -eu
+            # rustc needs more than OpenBSD's default 1.5 GiB per process for
+            # the gtk4 crate.
+            ulimit -d "$(ulimit -H -d)"
+            cd src
+            tools/package.sh
+            # The workspace is copied back to the runner: leave the build out.
+            rm -rf target
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openbsd
+          path: src/dist/*-openbsd.tar.gz
+          if-no-files-found: error
+
   publish:
-    needs: [plan, rosemary, linux, arch, freebsd]
-    # Arch and FreeBSD are skipped for an aarch64 pre-release.
+    needs: [plan, rosemary, linux, arch, freebsd, openbsd]
+    # Arch and the BSDs are skipped for an aarch64 pre-release, and OpenBSD for
+    # Ginrose Studio.
     if: >-
       always() && needs.linux.result == 'success'
       && (needs.arch.result == 'success' || needs.arch.result == 'skipped')
       && (needs.freebsd.result == 'success' || needs.freebsd.result == 'skipped')
+      && (needs.openbsd.result == 'success' || needs.openbsd.result == 'skipped')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

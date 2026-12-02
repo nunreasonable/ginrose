@@ -6,6 +6,8 @@
 # With --studio, ginrose-studio-<version>-x86_64.tar.gz instead of the first.
 # On FreeBSD the names end in -freebsd. Build there on the oldest FreeBSD
 # release still supported: binaries run on that release and later ones only.
+# On OpenBSD they end in -openbsd, and only run on the release they were built
+# on; Rosemary does not run there yet.
 #
 #   tools/package.sh [--studio] [path/to/rosemary/checkout]
 #
@@ -23,6 +25,7 @@ fi
 cargo build --release
 case "$(uname -s)" in
     FreeBSD) os=-freebsd ;;
+    OpenBSD) os=-openbsd ;;
     *) os= ;;
 esac
 out="dist/$name-$version-x86_64$os"
@@ -43,6 +46,7 @@ names=$(for f in $files; do basename "$f"; done)
     cd dist
     touch SHA256SUMS
     for n in $names; do grep -v "  $n\$" SHA256SUMS > SHA256SUMS.new || true; mv SHA256SUMS.new SHA256SUMS; done
-    sha256sum $names >> SHA256SUMS
+    # OpenBSD's sha256 writes the same lines with -r.
+    if command -v sha256sum >/dev/null; then sha256sum $names; else sha256 -r $names; fi >> SHA256SUMS
 )
 echo "$files dist/SHA256SUMS"
