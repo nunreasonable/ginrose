@@ -46,7 +46,12 @@ names=$(for f in $files; do basename "$f"; done)
     cd dist
     touch SHA256SUMS
     for n in $names; do grep -v "  $n\$" SHA256SUMS > SHA256SUMS.new || true; mv SHA256SUMS.new SHA256SUMS; done
-    # OpenBSD's sha256 writes the same lines with -r.
-    if command -v sha256sum >/dev/null; then sha256sum $names; else sha256 -r $names; fi >> SHA256SUMS
+    # OpenBSD has sha256, whose -r lines have one space where sha256sum's have
+    # two.
+    if command -v sha256sum >/dev/null; then
+        sha256sum $names
+    else
+        sha256 -r $names | sed 's/ /  /'
+    fi >> SHA256SUMS
 )
 echo "$files dist/SHA256SUMS"
