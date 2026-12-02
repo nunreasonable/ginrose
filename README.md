@@ -7,17 +7,20 @@
 
 <p align="center">A Roblox launcher for Linux, built around <a href="https://github.com/microlift/rosemary">Rosemary</a>, and <a href="#ginrose-studio">Ginrose Studio</a>, the same for Roblox Studio.</p>
 
-> [!WARNING]
-> ## This is an experimental project
+> [!IMPORTANT]
+> ## Status
 >
-> Ginrose was made for one computer (Fedora, Hyprland, an NVIDIA card) and is
-> only tested there. It may well not work on yours: other distros, desktops and
-> GPUs have not been tried, and the installer has not been through many hands
-> yet. It is shared as it is, with no promise of support or fixes. If it breaks
-> for you, an issue is welcome, but it may not get an answer soon, or at all.
+> Ginrose and Ginrose Studio have regular releases for Linux and FreeBSD
+> (x86_64). They are tested most on Fedora with an NVIDIA card; other distros,
+> desktops and GPUs get less testing. Rosemary changes fast, and so does
+> running Roblox on it: expect things to break between versions now and then.
 >
-> Rosemary itself is experimental, and so is running Roblox on it.
-> IF YOU USE THIS TO EXPLOIT I AM PERSONALLY GOING TO SEND 10 MISSILES TO YOUR HOME!!! TWAT!
+> **This project can stall at any moment.** It is kept up in spare time, so
+> releases, fixes and answers to issues may stop without notice. It is shared
+> as it is, with no promise of support.
+>
+> Ginrose is for playing Roblox as Roblox ships it. It is not a tool for
+> exploits or cheating, and requests for that will be closed.
 
 Ginrose runs the official macOS Roblox client on Linux through Rosemary, a
 macOS compatibility layer. It downloads the client straight from Roblox, keeps
@@ -140,7 +143,8 @@ tools/flatpak.sh --studio path/to/rosemary --install    # Ginrose Studio
 
 ### Native build
 
-For the author's machine only, with Rust installed:
+From this source, for your user, with Rust and the GTK 4 and libadwaita
+development files installed:
 
 ```sh
 ./install.sh --source
@@ -176,10 +180,11 @@ Rosemary. Write the channel's name, as Roblox's logs show it, to
 </p>
 
 Ginrose Studio runs the official macOS Roblox Studio through Rosemary, the way
-Ginrose runs the player. It is built from the same code, as a second program,
-`ginrose-studio`, with its own app ID (`me.daeese.apps.ginrose.studio`), its
-own folders (`~/.config/ginrose-studio`, `~/.local/share/ginrose-studio` and
-so on) and its own Rosemary prefix. Nothing is shared with Ginrose.
+Ginrose runs the player. The [status](#status) above applies to it too. It is
+built from the same code, as a second program, `ginrose-studio`, with its own
+app ID (`me.daeese.apps.ginrose.studio`), its own folders
+(`~/.config/ginrose-studio`, `~/.local/share/ginrose-studio` and so on) and
+its own Rosemary prefix. Nothing is shared with Ginrose.
 
 It differs from Ginrose where an editor needs it to:
 
