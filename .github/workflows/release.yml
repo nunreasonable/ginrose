@@ -251,7 +251,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.tag }}
+          # The tag itself when publishing, which is when its notes are read.
+          ref: ${{ needs.plan.outputs.ref }}
           path: src
       - uses: actions/download-artifact@v8
         with:
