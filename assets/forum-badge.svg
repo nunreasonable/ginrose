@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="56" viewBox="0 0 210 56" role="img" aria-label="Ask and report on the Ginrose Forum">
+  <defs>
+    <linearGradient id="gf-badge-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb749a"/>
+      <stop offset="1" stop-color="#a6073f"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="209" height="55" rx="9.5" fill="#000" stroke="#a6a6a6"/>
+  <g transform="translate(4 4) scale(0.75)">
+    <rect x="6" y="6" width="52" height="52" rx="14" fill="url(#gf-badge-g)"/>
+    <path d="M23 18h18a6 6 0 0 1 6 6v10a6 6 0 0 1-6 6H31l-8 6v-6a6 6 0 0 1-6-6V24a6 6 0 0 1 6-6Z" fill="#fff"/>
+    <circle cx="25" cy="29" r="2.4" fill="#a6073f"/>
+    <circle cx="32" cy="29" r="2.4" fill="#a6073f"/>
+    <circle cx="39" cy="29" r="2.4" fill="#a6073f"/>
+  </g>
+  <g fill="#fff" font-family="Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="54.5" y="21.5" font-size="11" font-weight="500" textLength="93.7" lengthAdjust="spacingAndGlyphs">Ask and report on</text>
+    <text x="54" y="41" font-size="20" font-weight="600" textLength="141.5" lengthAdjust="spacingAndGlyphs">Ginrose Forum</text>
+  </g>
+</svg>

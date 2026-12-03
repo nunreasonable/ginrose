@@ -7,7 +7,7 @@
 
 <p align="center">A Roblox launcher for Linux, built around <a href="https://github.com/microlift/rosemary">Rosemary</a>, and <a href="#ginrose-studio">Ginrose Studio</a>, the same for Roblox Studio.</p>
 
-<p align="center"><a href="https://flatpark.org/apps/me.daeese.apps.ginrose/"><img alt="Get it on FlatPark" src="https://flatpark.org/badges/get-it-on-flatpark.svg" height="56"></a></p>
+<p align="center"><a href="https://flatpark.org/apps/me.daeese.apps.ginrose/"><img alt="Get it on FlatPark" src="https://flatpark.org/badges/get-it-on-flatpark.svg" height="56"></a> <a href="https://apps.daeese.me/ginrose/forum/"><img alt="Ask and report on the Ginrose Forum" src="assets/forum-badge.svg" height="56"></a></p>
 
 > [!IMPORTANT]
 > ## Status
