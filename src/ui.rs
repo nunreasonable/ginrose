@@ -73,6 +73,7 @@ pub fn start(config: Config, uri: Option<String>) -> mpsc::Receiver<Message> {
         presence::follow(&config.discord, config.region_badge, &|| {
             !matches!(child.borrow_mut().try_wait(), Ok(Some(_)))
         });
+        launch::end_helpers();
         let _ = tx.send(Message::Exited);
     });
     rx

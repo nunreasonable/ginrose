@@ -59,6 +59,13 @@ pub fn stop_running() {
     }
 }
 
+/// End what Roblox leaves running once its window is gone, however it was
+/// closed. The menu bar helper stays on, as it does on a Mac, but here there is
+/// no menu bar to quit it from.
+pub fn end_helpers() {
+    stop_running();
+}
+
 /// Ginrose Studio's repair: close Studio, download it again and put the
 /// prefix's system files back. Nothing is checked afterwards; it is the
 /// user's to change again.

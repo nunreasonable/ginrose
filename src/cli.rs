@@ -83,6 +83,7 @@ fn cli_launch(uri: Option<String>) -> ExitCode {
     presence::follow(&config.discord, config.region_badge, &|| {
         !matches!(child.borrow_mut().try_wait(), Ok(Some(_)))
     });
+    launch::end_helpers();
     ExitCode::SUCCESS
 }
 
