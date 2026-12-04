@@ -51,7 +51,12 @@ const DEVELOPER_ID_CA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.
 const DEVELOPER_ID_APP: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113635.100.6.1.13");
 
-const CPU_X86_64: u32 = 0x0100_0007;
+/// The architecture of the code Rosemary runs here, the one checked: Roblox's
+/// client for this CPU (see roblox::CPU_DIR) holds that one alone.
+#[cfg(target_arch = "aarch64")]
+const CPU_HOST: (u32, &str) = (0x0100_000c, "arm64");
+#[cfg(not(target_arch = "aarch64"))]
+const CPU_HOST: (u32, &str) = (0x0100_0007, "x86_64");
 const LC_CODE_SIGNATURE: u32 = 0x1d;
 const SUPERBLOB: u32 = 0xfade_0cc0;
 const CODE_DIRECTORY: u32 = 0xfade_0c02;
@@ -179,10 +184,11 @@ fn superblob(slice: &[u8]) -> Check<(usize, BTreeMap<u32, Vec<u8>>)> {
     Ok((offset, blobs))
 }
 
-/// A signed executable: its x86_64 code, checked page by page and signed by
-/// Roblox, and the code directory hash of every architecture in it. A parent
-/// seals one of those, often the arm64 one, which is why the x86_64 code needs
-/// its own signature checked rather than relying on the seal.
+/// A signed executable: the code of this machine's architecture, checked page
+/// by page and signed by Roblox, and the code directory hash of every
+/// architecture in it. A parent seals one of those, not always the one run
+/// here, which is why that code needs its own signature checked rather than
+/// relying on the seal.
 struct Code {
     signed: Signed,
     cdhashes: Vec<[u8; 20]>,
@@ -190,19 +196,19 @@ struct Code {
 
 fn code(bytes: &[u8]) -> Check<Code> {
     let mut cdhashes = Vec::new();
-    let mut x86_64 = None;
+    let mut run = None;
     for (cpu, slice) in slices(bytes)? {
-        if cpu == CPU_X86_64 {
+        if cpu == CPU_HOST.0 {
             let signed = signed_code(slice)?;
             cdhashes.push(signed.cdhash());
-            x86_64 = Some(signed);
+            run = Some(signed);
         } else if let Some(directory) = superblob(slice)?.1.get(&0)
             && directory.get(37) == Some(&2)
         {
             cdhashes.push(sha256(directory)[..20].try_into().unwrap());
         }
     }
-    let signed = x86_64.ok_or("no x86_64 code in it")?;
+    let signed = run.ok_or(format!("no {} code in it", CPU_HOST.1))?;
     let cms = signed.blobs.get(&SLOT_SIGNATURE).ok_or("not signed")?;
     signed_by_roblox(&signed.directory, cms.get(8..).ok_or("bad signature")?)?;
     Ok(Code { signed, cdhashes })

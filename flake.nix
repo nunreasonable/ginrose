@@ -14,30 +14,33 @@
   outputs =
     { nixpkgs, rosemary, ... }:
     let
-      system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
       build =
-        flavor:
+        pkgs: flavor:
         pkgs.callPackage ./packaging/nix/package.nix {
           inherit flavor;
-          rosemary = rosemary.packages.${system}.default;
+          rosemary = rosemary.packages.${pkgs.stdenv.hostPlatform.system}.default;
         };
     in
     {
-      packages.${system} = rec {
-        ginrose = build "ginrose";
-        ginrose-studio = build "ginrose-studio";
-        default = ginrose;
-      };
+      packages = nixpkgs.lib.genAttrs systems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        rec {
+          ginrose = build pkgs "ginrose";
+          ginrose-studio = build pkgs "ginrose-studio";
+          default = ginrose;
+        }
+      );
 
       overlays.default = final: prev: {
-        ginrose = final.callPackage ./packaging/nix/package.nix {
-          rosemary = rosemary.packages.${system}.default;
-        };
-        ginrose-studio = final.callPackage ./packaging/nix/package.nix {
-          flavor = "ginrose-studio";
-          rosemary = rosemary.packages.${system}.default;
-        };
+        ginrose = build final "ginrose";
+        ginrose-studio = build final "ginrose-studio";
       };
     };
 }

@@ -4,9 +4,10 @@
 #
 #   tools/native-packages.sh
 #
-# For each of Ginrose and Ginrose Studio whose tarball is there:
-#   dist/<name>_<version>_amd64.deb         Debian 13, Ubuntu 25.04 and later
-#   dist/<name>-<version>-1.x86_64.rpm      Fedora, openSUSE Tumbleweed
+# For each of Ginrose and Ginrose Studio whose tarball is there, per CPU
+# (x86_64, aarch64):
+#   dist/<name>_<version>_<amd64|arm64>.deb       Debian 13, Ubuntu 25.04 and later
+#   dist/<name>-<version>-1.<x86_64|aarch64>.rpm  Fedora, openSUSE Tumbleweed
 #
 # The binaries need glibc 2.39, GTK 4.14 and libadwaita 1.6. Both packages
 # hold the same files: the tarball's own install-files.sh puts them in place.
@@ -28,7 +29,7 @@ reproducible_tar() {
 
 deb() {
     name=$1 root=$2 section=$3 suggests=$4 summary=$5 description=$6
-    out="dist/${name}_${version}_amd64.deb"
+    out="dist/${name}_${version}_$debian_arch.deb"
     control="$work/$name-control"
     data="$work/$name-deb"
     rm -rf "$control" "$data"
@@ -41,7 +42,7 @@ deb() {
     cat > "$control/control" <<CONTROL
 Package: $name
 Version: $version
-Architecture: amd64
+Architecture: $debian_arch
 Maintainer: $maintainer
 Installed-Size: $(du -sk --apparent-size "$data" | cut -f1)
 Depends: libc6 (>= 2.39), libgcc-s1, libglib2.0-0t64 | libglib2.0-0, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.6)
@@ -79,7 +80,7 @@ Summary: $summary
 License: GPL-3.0-or-later AND MIT AND Apache-2.0 AND Unicode-3.0 AND ISC AND BSD-3-Clause AND CDLA-Permissive-2.0
 URL: $homepage
 Packager: $maintainer
-ExclusiveArch: x86_64
+ExclusiveArch: $arch
 Recommends: xdg-utils
 
 %description
@@ -95,25 +96,30 @@ cp -a "$PWD/$root/." %{buildroot}/
 /usr/share/metainfo/*.metainfo.xml
 %license /usr/share/licenses/$name/LICENSE
 SPEC
-    rpmbuild -bb --quiet "$top/SPECS/$name.spec" \
+    rpmbuild -bb --quiet --target "$arch" "$top/SPECS/$name.spec" \
         --define "_topdir $top" \
         --define "use_source_date_epoch_as_buildtime 1" \
         --define "clamp_mtime_to_source_date_epoch 1" >/dev/null
-    out="dist/$name-$version-1.x86_64.rpm"
-    cp "$top/RPMS/x86_64/$name-$version-1.x86_64.rpm" "$out"
+    out="dist/$name-$version-1.$arch.rpm"
+    cp "$top/RPMS/$arch/$name-$version-1.$arch.rpm" "$out"
     echo "$out"
 }
 
+for arch in x86_64 aarch64; do
+case "$arch" in
+    x86_64) debian_arch=amd64 ;;
+    aarch64) debian_arch=arm64 ;;
+esac
 for name in ginrose ginrose-studio; do
-    archive="dist/$name-$version-x86_64.tar.gz"
+    archive="dist/$name-$version-$arch.tar.gz"
     [ -f "$archive" ] || continue
-    unpacked="$work/$name-release"
+    unpacked="$work/$name-$arch-release"
     mkdir -p "$unpacked"
     tar -xzf "$archive" -C "$unpacked"
     release="$unpacked/$name-$version"
     [ -x "$release/install-files.sh" ] ||
         { echo "$archive has no install-files.sh; make it with tools/flatpak.sh" >&2; exit 1; }
-    root="$work/$name-root"
+    root="$work/$name-$arch-root"
     "$release/install-files.sh" "$root" /usr
     case "$name" in
         ginrose)
@@ -141,4 +147,5 @@ one in its setup."
     # A Debian description's lines start with a space; "." stands for a blank one.
     deb "$name" "$root" "$section" "$suggests" "$summary" "$(printf '%s\n' "$text" | sed 's/^/ /')"
     rpm_package "$name" "$root" "$summary" "$text"
+done
 done

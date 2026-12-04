@@ -1,12 +1,13 @@
 name: Release
 
-# Pushing a tag vAA.X.Y.Z releases Ginrose, studio-vAA.X.Y.Z Ginrose Studio,
-# with the notes in release-notes/<tag>.md at that tag. Run by hand, it builds
+# Pushing a tag vAA.X.Y.Z releases Ginrose, studio-vAA.X.Y.Z Ginrose Studio
+# and ginrose-arm64-AA.X.Y.Z a pre-release of Ginrose with the aarch64 files
+# alone, with the notes in release-notes/<tag>.md at that tag. Run by hand, it builds
 # a tag's files without publishing them, to check them against a release, or
 # a branch's in the tag's place, to try it out.
 on:
   push:
-    tags: ["v[0-9]*", "studio-v[0-9]*"]
+    tags: ["v[0-9]*", "studio-v[0-9]*", "ginrose-arm64-[0-9]*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -32,6 +33,8 @@ jobs:
       rosemary: ${{ steps.plan.outputs.rosemary }}
       epoch: ${{ steps.plan.outputs.epoch }}
       publish: ${{ steps.plan.outputs.publish }}
+      arm_only: ${{ steps.plan.outputs.arm_only }}
+      cpus: ${{ steps.plan.outputs.cpus }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,11 +46,17 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -eu
+          arm_only=false
           case "$TAG" in
             studio-v[0-9]*) name=ginrose-studio title="Ginrose Studio" flag=--studio version=${TAG#studio-v} ;;
             v[0-9]*) name=ginrose title="Ginrose" flag= version=${TAG#v} ;;
-            *) echo "::error::$TAG is neither vAA.X.Y.Z nor studio-vAA.X.Y.Z"; exit 1 ;;
+            ginrose-arm64-[0-9]*) name=ginrose title="Ginrose ARM64" flag= version=${TAG#ginrose-arm64-} arm_only=true ;;
+            *) echo "::error::$TAG is not vAA.X.Y.Z, studio-vAA.X.Y.Z or ginrose-arm64-AA.X.Y.Z"; exit 1 ;;
           esac
+          x86='{"arch":"x86_64","runner":"ubuntu-24.04"}'
+          arm='{"arch":"aarch64","runner":"ubuntu-24.04-arm"}'
+          cpus="[$x86,$arm]"
+          [ "$arm_only" = false ] || cpus="[$arm]"
           [ "$(cat VERSION)" = "$version" ] \
             || { echo "::error::VERSION is $(cat VERSION), the tag $version"; exit 1; }
           rosemary=$(sed -n 's|.*nunreasonable/rosemary?ref=refs/tags/\([^"]*\)".*|\1|p' flake.nix)
@@ -68,11 +77,19 @@ jobs:
             echo "rosemary=$rosemary"
             echo "epoch=$(git log -1 --format=%ct)"
             echo "publish=$publish"
+            echo "arm_only=$arm_only"
+            echo "cpus=$cpus"
           } >> "$GITHUB_OUTPUT"
 
+  # Each CPU is built on its own: GitHub's aarch64 machines build the aarch64
+  # files, with nothing cross-compiled.
   rosemary:
     needs: plan
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.cpus) }}
+    runs-on: ${{ matrix.runner }}
     container: debian:trixie
     steps:
       # git, so that the checkout is a repository and `rosemary --version`
@@ -89,13 +106,17 @@ jobs:
       - run: ci/tools/build-rosemary.sh rosemary out
       - uses: actions/upload-artifact@v7
         with:
-          name: rosemary
-          path: out/rosemary-ginrose-x86_64
+          name: rosemary-${{ matrix.arch }}
+          path: out/rosemary-ginrose-${{ matrix.arch }}
           if-no-files-found: error
 
   linux:
     needs: [plan, rosemary]
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.cpus) }}
+    runs-on: ${{ matrix.runner }}
     # Fedora, as the releases have been built on: GTK 4.14 and libadwaita 1.6
     # to build against, which Ubuntu 24.04 lacks, and the same toolchain and
     # linker, so that tools/verify-release.sh gets the same binary. Flatpak
@@ -113,12 +134,13 @@ jobs:
           path: src
       - uses: actions/download-artifact@v8
         with:
-          name: rosemary
+          name: rosemary-${{ matrix.arch }}
           path: rosemary
       - working-directory: src
         env:
           SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
           FLAG: ${{ needs.plan.outputs.flag }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -eu
           git config --global --add safe.directory "$PWD"
@@ -126,12 +148,12 @@ jobs:
           . "$HOME/.cargo/env"
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//51
-          chmod 755 ../rosemary/rosemary-ginrose-x86_64
-          tools/flatpak.sh $FLAG ../rosemary/rosemary-ginrose-x86_64
+          chmod 755 ../rosemary/rosemary-ginrose-$ARCH
+          tools/flatpak.sh $FLAG ../rosemary/rosemary-ginrose-$ARCH
           tools/native-packages.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: linux
+          name: linux-${{ matrix.arch }}
           path: |
             src/dist/*.tar.gz
             src/dist/*.flatpak
@@ -141,6 +163,7 @@ jobs:
 
   arch:
     needs: [plan, linux]
+    if: needs.plan.outputs.arm_only != 'true'
     runs-on: ubuntu-24.04
     container: archlinux:latest
     steps:
@@ -150,9 +173,10 @@ jobs:
           path: ci
       - uses: actions/download-artifact@v8
         with:
-          name: linux
+          name: linux-x86_64
           path: linux
-      # The PKGBUILD as it is published, over the tarball just built.
+      # The PKGBUILD as it is published, over the tarball just built. Only
+      # for x86_64: Arch Linux itself is built for nothing else.
       - env:
           NAME: ${{ needs.plan.outputs.name }}
           VERSION: ${{ needs.plan.outputs.version }}
@@ -175,6 +199,7 @@ jobs:
 
   freebsd:
     needs: plan
+    if: needs.plan.outputs.arm_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -213,15 +238,56 @@ jobs:
             src/dist/rosemary-ginrose-x86_64-freebsd
           if-no-files-found: error
 
+  openbsd:
+    needs: plan
+    # Ginrose alone: Rosemary does not run on OpenBSD yet. Built on the newest
+    # release, as OpenBSD runs a program only on the release it was built on.
+    if: needs.plan.outputs.name == 'ginrose' && needs.plan.outputs.arm_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          path: src
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          release: "8.0"
+          mem: 12288
+          prepare: |
+            pkg_add -I rust gtk+4 libadwaita
+          run: |
+            set -eu
+            # rustc needs more than OpenBSD's default 1.5 GiB per process for
+            # the gtk4 crate.
+            ulimit -d "$(ulimit -H -d)"
+            cd src
+            tools/package.sh
+            # The workspace is copied back to the runner: leave the build out.
+            rm -rf target
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openbsd
+          path: src/dist/*-openbsd.tar.gz
+          if-no-files-found: error
+
   publish:
-    needs: [plan, rosemary, linux, arch, freebsd]
+    needs: [plan, rosemary, linux, arch, freebsd, openbsd]
+    # Arch and the BSDs are skipped for an aarch64 pre-release, and OpenBSD for
+    # Ginrose Studio.
+    if: >-
+      always() && needs.linux.result == 'success'
+      && (needs.arch.result == 'success' || needs.arch.result == 'skipped')
+      && (needs.freebsd.result == 'success' || needs.freebsd.result == 'skipped')
+      && (needs.openbsd.result == 'success' || needs.openbsd.result == 'skipped')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.tag }}
+          # The tag itself when publishing, which is when its notes are read.
+          ref: ${{ needs.plan.outputs.ref }}
           path: src
       - uses: actions/download-artifact@v8
         with:
@@ -245,11 +311,14 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
           TITLE: ${{ needs.plan.outputs.title }} ${{ needs.plan.outputs.version }}
           NAME: ${{ needs.plan.outputs.name }}
+          ARM_ONLY: ${{ needs.plan.outputs.arm_only }}
         run: |
           set -eu
           # Ginrose's releases are the repository's latest; Ginrose Studio's
-          # are found by their tags.
+          # are found by their tags, and an aarch64 pre-release is only a
+          # pre-release.
           latest=--latest
           [ "$NAME" = ginrose ] || latest=--latest=false
+          [ "$ARM_ONLY" = false ] || latest="--latest=false --prerelease"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$TITLE" --notes-file "src/release-notes/$TAG.md" "$latest" files/*
+            --title "$TITLE" --notes-file "src/release-notes/$TAG.md" $latest files/*

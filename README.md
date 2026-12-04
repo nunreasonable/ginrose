@@ -60,7 +60,7 @@ Roblox reads local settings from.
 Ginrose is not on Flathub yet. Its official builds are this repository's
 [releases](https://github.com/nunreasonable/ginrose/releases): Ginrose's are
 tagged `vAA.X.Y.Z`, Ginrose Studio's `studio-vAA.X.Y.Z`. The Flatpak needs
-[Flatpak](https://flatpak.org/setup/) and an x86_64 computer:
+[Flatpak](https://flatpak.org/setup/) and an x86_64 or aarch64 (ARM64) computer:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose/main/install-flatpak.sh | sh
@@ -114,6 +114,12 @@ sudo apt install ./ginrose_<version>_amd64.deb              # Debian, Ubuntu
 sudo dnf install ./ginrose-<version>-1.x86_64.rpm           # Fedora
 ```
 
+On an aarch64 (ARM64) computer the tarball, the Flatpak (`.aarch64.flatpak`)
+and the Debian and RPM packages are built for it too (`_arm64.deb`,
+`.aarch64.rpm`), and so is Ginrose's Rosemary (`rosemary-ginrose-aarch64`);
+Arch Linux has no aarch64 build. They are built on GitHub's ARM machines and
+have not been tried on ARM hardware yet.
+
 [`packaging/`](packaging) also has recipes that build from source for Arch,
 Fedora and openSUSE, NixOS and Gentoo. See
 [packaging/README.md](packaging/README.md) for what each one needs.
@@ -135,6 +141,19 @@ NVIDIA card, or `mesa-dri` with AMD or Intel. GTK needs at least one font,
 which FreeBSD's `gtk4` package doesn't bring: without one, Ginrose's window has
 no text at all (`dejavu` above is enough). FreeBSD support is newer than
 Linux's, both in Rosemary and in Ginrose, so expect rough edges.
+
+### OpenBSD
+
+Ginrose builds and opens on OpenBSD, and each release has an OpenBSD build of
+it, the file whose name ends in `-openbsd`. Rosemary does not run on OpenBSD
+yet, though, so Roblox cannot be played there: the setup says so, and the
+install script refuses `--with-rosemary`. The build is for the OpenBSD release
+it was made on (8.0 for now), as OpenBSD runs a program only on that release.
+
+```sh
+doas pkg_add gtk+4 libadwaita curl
+ftp -o - https://raw.githubusercontent.com/nunreasonable/ginrose/main/install.sh | sh
+```
 
 ### Building the Flatpak
 

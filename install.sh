@@ -22,19 +22,25 @@ BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 say() { printf '\033[1;35m::\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m!!\033[0m %s\n' "$*" >&2; exit 1; }
 
-# Release files for FreeBSD end in -freebsd; Linux's have no suffix.
+# Release files for FreeBSD end in -freebsd, OpenBSD's in -openbsd; Linux's
+# have no suffix.
 case "$(uname -s)" in
     Linux) os= libs="ldconfig -p" ;;
     FreeBSD) os=-freebsd libs="ldconfig -r" ;;
-    *) die "Ginrose runs on Linux and FreeBSD." ;;
+    OpenBSD) os=-openbsd libs="ldconfig -r" ;;
+    *) die "Ginrose runs on Linux, FreeBSD and OpenBSD." ;;
 esac
+# The CPU as release files name it. The BSDs' are built for x86_64 only.
 case "$(uname -m)" in
-    x86_64 | amd64) ;;
-    *) die "Ginrose is built for x86_64 for now." ;;
+    x86_64 | amd64) arch=x86_64 ;;
+    aarch64 | arm64) arch=aarch64 ;;
+    *) die "Ginrose is built for x86_64 and aarch64." ;;
 esac
+[ -z "$os" ] || [ "$arch" = x86_64 ] || die "Ginrose is built for x86_64 on the BSDs."
 
 missing=""
-for lib in libgtk-4.so.1 libadwaita-1.so.0; do
+# The version after .so differs between systems (OpenBSD's has two numbers).
+for lib in libgtk-4.so libadwaita-1.so; do
     $libs 2>/dev/null | grep -q "$lib" || missing="$missing $lib"
 done
 # FreeBSD's GTK package brings no font, and without one every label is blank.
@@ -47,6 +53,7 @@ if [ -n "$missing" ]; then
     say "Debian/Ubuntu: sudo apt install libgtk-4-1 libadwaita-1-0"
     say "Arch: sudo pacman -S gtk4 libadwaita"
     say "FreeBSD: sudo pkg install gtk4 libadwaita dejavu"
+    say "OpenBSD: doas pkg_add gtk+4 libadwaita"
     die "Install those, then run this again."
 fi
 
@@ -61,6 +68,7 @@ for arg in "$@"; do
         *) die "Unknown option: $arg" ;;
     esac
 done
+[ "$os$with_rosemary" != -openbsd1 ] || die "Rosemary does not run on OpenBSD yet: leave out --with-rosemary."
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/$name"
 
 mkdir -p "$BIN_DIR" "$DATA_DIR/rosemary"
@@ -84,7 +92,7 @@ else
     trap 'rm -rf "$tmp"' EXIT
     say "Finding the latest release"
     # A digit after the name, so Ginrose's never matches Ginrose Studio's.
-    url=$(latest "$name-[0-9][^\"]*x86_64$os\\.tar\\.gz")
+    url=$(latest "$name-[0-9][^\"]*$arch$os\\.tar\\.gz")
     [ -n "$url" ] || die "No $name release found for $REPO."
     say "Downloading $(basename "$url")"
     curl -fL --progress-bar "$url" -o "$tmp/$name.tar.gz"
@@ -97,7 +105,7 @@ fi
 
 if [ "$with_rosemary" = 1 ]; then
     command -v curl >/dev/null || die "curl is needed to download Rosemary."
-    url=$(latest "rosemary-ginrose-x86_64$os")
+    url=$(latest "rosemary-ginrose-$arch$os")
     [ -n "$url" ] || die "No Rosemary build in the latest $name release."
     say "Downloading Ginrose's Rosemary"
     curl -fL --progress-bar "$url" -o "$DATA_DIR/rosemary/rosemary.new"
