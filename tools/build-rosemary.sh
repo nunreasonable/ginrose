@@ -51,6 +51,9 @@ ln -sf "$shim/libcurl.so" "/usr/lib/$arch-linux-gnu/libcurl.so"
 cd "$src"
 cpu=
 [ "$arch" = x86_64 ] && cpu="-C target-cpu=x86-64-v2"
+# On aarch64, GCC refuses the target("neon") attribute that MojoAL takes from
+# SDL's headers, and clang takes it.
+[ "$arch" = aarch64 ] && export CC=clang CXX=clang++
 RUSTFLAGS="$cpu" CARGO_TARGET_DIR="$out/target" LIBRARY_PATH="$shim" \
     cargo +1.99 build --locked --bin rosemary --profile fullnative
 binary="$out/rosemary-ginrose-$arch"
