@@ -7,7 +7,7 @@
 %global debug_package %{nil}
 
 Name:           ginrose
-Version:        26.0.6.0
+Version:        26.0.7.0
 Release:        1%{?dist}
 Summary:        Roblox launcher for Linux, built around Rosemary
 # Ginrose is GPL-3.0-or-later; the rest are the statically linked crates'.
@@ -101,6 +101,11 @@ rm -r %{buildroot}%{_datadir}/licenses
 %{_datadir}/metainfo/me.daeese.apps.ginrose.studio.metainfo.xml
 
 %changelog
+* Fri Dec 04 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.0.7.0-1
+- Rosemary from newer upstream work, with less work for each frame
+- Roblox's menu bar helper is closed once the game is closed
+- The setup's advanced page recommends a longer wait before sleeping
+
 * Sat Nov 28 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.0.6.0-1
 - Rosemary from newer upstream work
 - Roblox Studio no longer crashes when its Properties panel is scrolled
