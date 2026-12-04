@@ -28,6 +28,19 @@ command -v cargo >/dev/null || {
     . "$HOME/.cargo/env"
 }
 
+# Rosemary's OpenAL is built against SDL 3.4's headers, and Debian has 3.2.
+# It takes only the headers: SDL itself is loaded when Rosemary runs.
+sdl=3.4.20
+sdl_sum=f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f
+headers=$(mktemp -d)
+curl -fsSL -o "$headers/sdl.tar.gz" \
+    "https://github.com/libsdl-org/SDL/releases/download/release-$sdl/SDL3-$sdl.tar.gz"
+echo "$sdl_sum  $headers/sdl.tar.gz" | sha256sum -c - >/dev/null
+tar xzf "$headers/sdl.tar.gz" -C "$headers" "SDL3-$sdl/include"
+printf 'Name: sdl3\nDescription: SDL3 headers\nVersion: %s\nCflags: -I%s\nLibs: -lSDL3\n' \
+    "$sdl" "$headers/SDL3-$sdl/include" > "$headers/sdl3.pc"
+export PKG_CONFIG_PATH="$headers"
+
 shim=$(mktemp -d)
 sed 's/.*/void &(void) {}/' "$here/rosemary-curl-symbols.txt" > "$shim/curl.c"
 cc -shared -fPIC -Wl,-soname,libcurl.so.4 -o "$shim/libcurl.so" "$shim/curl.c"
