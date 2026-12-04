@@ -41,8 +41,13 @@ pub fn running_builds() -> BTreeSet<String> {
 
 /// Ask a running Roblox to quit, then make it.
 pub fn stop_running() {
+    stop_while(&|| true);
+}
+
+/// As [`stop_running`], but each signal is sent only while `go_on` holds.
+fn stop_while(go_on: &dyn Fn() -> bool) {
     let pids: Vec<i32> = ours().into_iter().map(|(pid, _)| pid).collect();
-    if pids.is_empty() {
+    if pids.is_empty() || !go_on() {
         return;
     }
     for pid in &pids {
@@ -54,16 +59,29 @@ pub fn stop_running() {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+    if !go_on() {
+        return;
+    }
     for (pid, _) in ours() {
         unsafe_kill(pid, 9);
     }
 }
 
+/// Names the newest Roblox launch, so that a launch which has ended does not
+/// stop the Roblox a newer one started.
+fn launch_marker() -> PathBuf {
+    paths::runtime_dir().join("ginrose-launch")
+}
+
+fn is_newest_launch(token: &str) -> bool {
+    std::fs::read_to_string(launch_marker()).is_ok_and(|newest| newest == token)
+}
+
 /// End what Roblox leaves running once its window is gone, however it was
 /// closed. The menu bar helper stays on, as it does on a Mac, but here there is
-/// no menu bar to quit it from.
-pub fn end_helpers() {
-    stop_running();
+/// no menu bar to quit it from. Nothing is stopped once a newer launch began.
+pub fn end_helpers(launched: &str) {
+    stop_while(&|| is_newest_launch(launched));
 }
 
 /// Ginrose Studio's repair: close Studio, download it again and put the
@@ -274,6 +292,8 @@ pub struct Launched {
     pub child: Child,
     /// Rosemary's and Roblox's output, which says when the window is up.
     pub log: PathBuf,
+    /// This launch's name in the launch marker; see [`end_helpers`].
+    pub token: String,
 }
 
 /// Rosemary, started so that a crashing helper leaves no core file. FreeBSD
@@ -293,6 +313,14 @@ fn rosemary_command(rosemary: &Path) -> Command {
 }
 
 pub fn spawn(config: &Config, prepared: &Prepared, uri: Option<&str>) -> Result<Launched, String> {
+    let token = format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    );
     let mut command = rosemary_command(&prepared.rosemary);
     command.arg("run");
     if flavor::is_studio() {
@@ -302,6 +330,9 @@ pub fn spawn(config: &Config, prepared: &Prepared, uri: Option<&str>) -> Result<
         }
         command.arg(prepared.build.app()).args(args);
     } else {
+        // Before stopping the Roblox running now, so the launch that started it
+        // sees that it was replaced and leaves this one alone.
+        let _ = std::fs::write(launch_marker(), &token);
         stop_running();
         command.arg(prepared.build.app());
         if let Some(uri) = uri.filter(|u| !u.is_empty()) {
@@ -320,7 +351,11 @@ pub fn spawn(config: &Config, prepared: &Prepared, uri: Option<&str>) -> Result<
     if config.gamemode {
         register_with_gamemode(child.id());
     }
-    Ok(Launched { child, log: path })
+    Ok(Launched {
+        child,
+        log: path,
+        token,
+    })
 }
 
 /// Wait until Roblox has drawn its first frame, which is when its window is

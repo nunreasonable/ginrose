@@ -69,11 +69,12 @@ pub fn start(config: Config, uri: Option<String>) -> mpsc::Receiver<Message> {
             let _ = tx.send(Message::Exited);
             return;
         }
+        let token = child.token;
         let child = RefCell::new(child.child);
         presence::follow(&config.discord, config.region_badge, &|| {
             !matches!(child.borrow_mut().try_wait(), Ok(Some(_)))
         });
-        launch::end_helpers();
+        launch::end_helpers(&token);
         let _ = tx.send(Message::Exited);
     });
     rx
