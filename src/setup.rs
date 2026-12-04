@@ -49,6 +49,12 @@ pub fn studio_wordmark(height: i32) -> gtk::Picture {
 /// settings cover the others it sets; any other goes in the settings file.
 const ROSEMARY_SWITCHES: &[(&str, &str, &str, &str)] = &[
     (
+        "ROSEMARY_ULOCK_SPINS",
+        "10000",
+        "Wait longer before sleeping (recommended)",
+        "More frames in games that run far above the refresh rate, for a little more CPU. Ginrose's Rosemary built after December 3, 2026 only; older ones ignore it",
+    ),
+    (
         "ROSEMARY_PLAIN_CTRL_CLICK",
         "1",
         "Control-click is a left click",

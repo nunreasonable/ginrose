@@ -175,6 +175,24 @@ Rosemary. Write the channel's name, as Roblox's logs show it, to
 `~/.config/ginrose/channel` (or set `GINROSE_CHANNEL`), then run
 `ginrose update`. Remove it once the account is back on LIVE.
 
+## More frames per second
+
+Recommended: turn on **Wait longer before sleeping** on the setup's Advanced
+page (`ginrose setup`), or add it under `extra_env` in
+`~/.config/ginrose/config.json` (Flatpak:
+`~/.var/app/me.daeese.apps.ginrose/config/ginrose/config.json`):
+
+```json
+"extra_env": {
+  "ROSEMARY_ULOCK_SPINS": "10000"
+}
+```
+
+A thread that waits for another one then spins a little longer before it
+sleeps. In games that run far above the refresh rate this gave about 30% more
+frames per second on one test machine, for a little more CPU. It needs
+Ginrose's Rosemary built after December 3, 2026; older builds ignore it.
+
 ## Ginrose Studio
 
 <p align="center">
