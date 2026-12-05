@@ -2,7 +2,8 @@
 //!
 //! Linux has them under `/proc`. FreeBSD has a `/proc` only when procfs is
 //! mounted, which it is not by default, and its procfs has no `comm`, so there
-//! they come from `sysctl` instead.
+//! they come from `sysctl` instead. OpenBSD has no `/proc` at all, so it uses
+//! `sysctl` too.
 
 pub struct Process {
     pub pid: i32,
@@ -35,6 +36,7 @@ fn is_executable(path: &std::path::Path) -> bool {
 }
 
 /// Arguments as the kernel keeps them: one after another, each ended by a NUL.
+#[cfg(not(target_os = "openbsd"))]
 fn split_args(raw: &[u8]) -> Vec<String> {
     raw.split(|b| *b == 0)
         .filter(|a| !a.is_empty())
@@ -42,7 +44,7 @@ fn split_args(raw: &[u8]) -> Vec<String> {
         .collect()
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(not(any(target_os = "freebsd", target_os = "openbsd")))]
 pub fn all() -> Vec<Process> {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return Vec::new();
@@ -65,6 +67,11 @@ pub fn all() -> Vec<Process> {
 #[cfg(target_os = "freebsd")]
 pub fn all() -> Vec<Process> {
     freebsd::all()
+}
+
+#[cfg(target_os = "openbsd")]
+pub fn all() -> Vec<Process> {
+    openbsd::all()
 }
 
 #[cfg(target_os = "freebsd")]
@@ -154,6 +161,127 @@ mod freebsd {
                     pid: proc.ki_pid,
                     name: String::from_utf8_lossy(&comm).into_owned(),
                     args: split_args(&args),
+                })
+            })
+            .collect()
+    }
+}
+
+#[cfg(target_os = "openbsd")]
+mod openbsd {
+    use super::Process;
+
+    /// What `sysctl` answers for `mib`, retried while what it answers grows
+    /// between asking for the size and reading it. For a table of `entry`-byte
+    /// entries, `mib` ends with the entry size and the entry count, and the
+    /// count is set from the size query.
+    fn read(mib: &mut [libc::c_int], entry: usize) -> Option<Vec<u8>> {
+        for _ in 0..4 {
+            let mut len = 0usize;
+            // SAFETY: a size query: no buffer, and `len` is live.
+            let rc = unsafe {
+                libc::sysctl(
+                    mib.as_ptr(),
+                    mib.len() as libc::c_uint,
+                    std::ptr::null_mut(),
+                    &mut len,
+                    std::ptr::null_mut(),
+                    0,
+                )
+            };
+            if rc != 0 {
+                return None;
+            }
+            // Room for processes started in between.
+            len += len / 8;
+            if entry != 0 {
+                let last = mib.len() - 1;
+                mib[last] = (len / entry) as libc::c_int;
+            }
+            let mut buf = vec![0u8; len];
+            // SAFETY: a buffer of `len` bytes, which `len` says.
+            let rc = unsafe {
+                libc::sysctl(
+                    mib.as_ptr(),
+                    mib.len() as libc::c_uint,
+                    buf.as_mut_ptr().cast(),
+                    &mut len,
+                    std::ptr::null_mut(),
+                    0,
+                )
+            };
+            if rc == 0 {
+                buf.truncate(len);
+                return Some(buf);
+            }
+            if std::io::Error::last_os_error().raw_os_error() != Some(libc::ENOMEM) {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// Arguments as OpenBSD gives them: a list of pointers ended by a null one,
+    /// each pointing at a string in the same buffer, as an address in this
+    /// process. `buf` must be the buffer `sysctl` filled, still where it was.
+    fn argv(buf: &[u8]) -> Vec<String> {
+        const WORD: usize = std::mem::size_of::<usize>();
+        let base = buf.as_ptr() as usize;
+        let mut args = Vec::new();
+        for word in buf.chunks_exact(WORD) {
+            let ptr = usize::from_ne_bytes(word.try_into().unwrap());
+            if ptr == 0 {
+                break;
+            }
+            // A pointer outside the buffer means a layout this was not built for.
+            let Some(text) = ptr.checked_sub(base).and_then(|at| buf.get(at..)) else {
+                return Vec::new();
+            };
+            let end = text.iter().position(|b| *b == 0).unwrap_or(text.len());
+            args.push(String::from_utf8_lossy(&text[..end]).into_owned());
+        }
+        args
+    }
+
+    pub fn all() -> Vec<Process> {
+        let size = std::mem::size_of::<libc::kinfo_proc>();
+        // The last two numbers are the size of an entry and how many to return.
+        let mut mib = [
+            libc::CTL_KERN,
+            libc::KERN_PROC,
+            libc::KERN_PROC_ALL,
+            0,
+            size as libc::c_int,
+            0,
+        ];
+        let Some(table) = read(&mut mib, size) else {
+            return Vec::new();
+        };
+        table
+            .chunks_exact(size)
+            .filter_map(|entry| {
+                // SAFETY: `size` bytes the kernel wrote as a `kinfo_proc`,
+                // which may not be aligned in the buffer.
+                let proc = unsafe { entry.as_ptr().cast::<libc::kinfo_proc>().read_unaligned() };
+                // A process that has exited, or a system process, has no
+                // arguments to read.
+                let mut mib = [
+                    libc::CTL_KERN,
+                    libc::KERN_PROC_ARGS,
+                    proc.p_pid,
+                    libc::KERN_PROC_ARGV,
+                ];
+                let args = argv(&read(&mut mib, 0)?);
+                let comm: Vec<u8> = proc
+                    .p_comm
+                    .iter()
+                    .take_while(|c| **c != 0)
+                    .map(|c| *c as u8)
+                    .collect();
+                Some(Process {
+                    pid: proc.p_pid,
+                    name: String::from_utf8_lossy(&comm).into_owned(),
+                    args,
                 })
             })
             .collect()

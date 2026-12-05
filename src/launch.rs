@@ -299,12 +299,20 @@ pub struct Launched {
 /// Rosemary, started so that a crashing helper leaves no core file. FreeBSD
 /// writes `%N.core` into the process's working folder, which for Roblox's
 /// helpers is inside the signed bundle, and the next launch then refuses it.
+/// OpenBSD does the same with `name.core`. OpenBSD's default data segment limit
+/// (1.5 GiB) is also too small for Rosemary, so there it is raised to the hard
+/// limit.
 fn rosemary_command(rosemary: &Path) -> Command {
-    if cfg!(target_os = "freebsd") {
+    if cfg!(any(target_os = "freebsd", target_os = "openbsd")) {
         let mut command = Command::new("/bin/sh");
+        let script = if cfg!(target_os = "openbsd") {
+            "ulimit -c 0; ulimit -d \"$(ulimit -H -d)\"; exec \"$0\" \"$@\""
+        } else {
+            "ulimit -c 0; exec \"$0\" \"$@\""
+        };
         command
             .arg("-c")
-            .arg("ulimit -c 0; exec \"$0\" \"$@\"")
+            .arg(script)
             .arg(rosemary);
         command
     } else {

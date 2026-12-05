@@ -240,35 +240,44 @@ jobs:
 
   openbsd:
     needs: plan
-    # Ginrose alone: Rosemary does not run on OpenBSD yet. Built on the newest
-    # release, as OpenBSD runs a program only on the release it was built on.
+    # Ginrose and its Rosemary, which is experimental there: it runs x86-64
+    # code emulated only. Built on the newest release, as OpenBSD runs a
+    # program only on the release it was built on.
     if: needs.plan.outputs.name == 'ginrose' && needs.plan.outputs.arm_only != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.ref }}
           path: src
+      - uses: actions/checkout@v7
+        with:
+          repository: nunreasonable/rosemary
+          ref: ${{ needs.plan.outputs.rosemary }}
+          path: rosemary
       - uses: vmactions/openbsd-vm@v1
         with:
           release: "8.0"
           mem: 12288
           prepare: |
-            pkg_add -I rust gtk+4 libadwaita
+            pkg_add -I rust gtk+4 libadwaita sdl3 curl cmake gmake git
           run: |
             set -eu
             # rustc needs more than OpenBSD's default 1.5 GiB per process for
             # the gtk4 crate.
             ulimit -d "$(ulimit -H -d)"
+            git config --global --add safe.directory '*'
             cd src
-            tools/package.sh
-            # The workspace is copied back to the runner: leave the build out.
-            rm -rf target
+            tools/package.sh ../rosemary
+            # The workspace is copied back to the runner: leave the builds out.
+            rm -rf target ../rosemary/target
       - uses: actions/upload-artifact@v7
         with:
           name: openbsd
-          path: src/dist/*-openbsd.tar.gz
+          path: |
+            src/dist/*-openbsd.tar.gz
+            src/dist/rosemary-ginrose-x86_64-openbsd
           if-no-files-found: error
 
   publish:

@@ -68,7 +68,6 @@ for arg in "$@"; do
         *) die "Unknown option: $arg" ;;
     esac
 done
-[ "$os$with_rosemary" != -openbsd1 ] || die "Rosemary does not run on OpenBSD yet: leave out --with-rosemary."
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/$name"
 
 mkdir -p "$BIN_DIR" "$DATA_DIR/rosemary"

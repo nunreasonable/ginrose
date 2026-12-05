@@ -7,7 +7,7 @@
 # On FreeBSD the names end in -freebsd. Build there on the oldest FreeBSD
 # release still supported: binaries run on that release and later ones only.
 # On OpenBSD they end in -openbsd, and only run on the release they were built
-# on; Rosemary does not run there yet.
+# on. Rosemary there runs x86-64 code emulated only, so it is slow.
 #
 #   tools/package.sh [--studio] [path/to/rosemary/checkout]
 #
@@ -23,9 +23,12 @@ if [ "${1:-}" = --studio ]; then
     shift
 fi
 cargo build --release
+# The packaged Rust on OpenBSD can be older than the fork asks for; it
+# builds there with Rust 1.97 and later.
+older=
 case "$(uname -s)" in
     FreeBSD) os=-freebsd ;;
-    OpenBSD) os=-openbsd ;;
+    OpenBSD) os=-openbsd older=--ignore-rust-version ;;
     *) os= ;;
 esac
 out="dist/$name-$version-x86_64$os"
@@ -35,7 +38,7 @@ cp install.sh README.md LICENSE "$out/"
 tar -czf "$out.tar.gz" -C "$out" .
 files="$out.tar.gz"
 if [ -n "${1:-}" ]; then
-    (cd "$1" && RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --bin rosemary --profile fullnative)
+    (cd "$1" && RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --bin rosemary --profile fullnative $older)
     install -m755 "$1/target/fullnative/rosemary" "dist/rosemary-ginrose-x86_64$os"
     files="$files dist/rosemary-ginrose-x86_64$os"
 fi

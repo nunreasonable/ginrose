@@ -145,14 +145,20 @@ Linux's, both in Rosemary and in Ginrose, so expect rough edges.
 ### OpenBSD
 
 Ginrose builds and opens on OpenBSD, and each release has an OpenBSD build of
-it, the file whose name ends in `-openbsd`. Rosemary does not run on OpenBSD
-yet, though, so Roblox cannot be played there: the setup says so, and the
-install script refuses `--with-rosemary`. The build is for the OpenBSD release
+it, the file whose name ends in `-openbsd`. The build is for the OpenBSD release
 it was made on (8.0 for now), as OpenBSD runs a program only on that release.
+
+Rosemary works on OpenBSD experimentally. It is slow, as it runs x86-64 code
+emulated, so do not expect Roblox to be playable. `--with-rosemary` downloads
+Ginrose's build of it, the `-openbsd` file in the release. Vulkan needs a Mesa
+driver, so an Intel (ANV) or AMD (RADV) GPU. OpenBSD also limits a program's
+data segment (1.5 GiB by default), and Rosemary needs more: Ginrose raises the
+limit to the hard limit, so your user may need a login class with a larger
+`datasize`, for example `datasize=infinity` in `/etc/login.conf`.
 
 ```sh
 doas pkg_add gtk+4 libadwaita curl
-ftp -o - https://raw.githubusercontent.com/nunreasonable/ginrose/main/install.sh | sh
+ftp -o - https://raw.githubusercontent.com/nunreasonable/ginrose/main/install.sh | sh -s -- --with-rosemary
 ```
 
 ### Building the Flatpak

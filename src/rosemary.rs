@@ -15,15 +15,19 @@ const GINROSE: &str = "https://api.github.com/repos/nunreasonable/ginrose/releas
 /// This machine's CPU as release assets name it: `x86_64` or `aarch64`.
 const ARCH: &str = std::env::consts::ARCH;
 /// What the name of Ginrose's Rosemary for this system ends in, after the CPU.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(not(any(target_os = "freebsd", target_os = "openbsd")))]
 const SYSTEM: &str = "";
 #[cfg(target_os = "freebsd")]
 const SYSTEM: &str = "-freebsd";
+#[cfg(target_os = "openbsd")]
+const SYSTEM: &str = "-openbsd";
 /// This system as the message about a missing build names it, after the CPU.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(not(any(target_os = "freebsd", target_os = "openbsd")))]
 const SYSTEM_NAME: &str = "";
 #[cfg(target_os = "freebsd")]
 const SYSTEM_NAME: &str = " FreeBSD";
+#[cfg(target_os = "openbsd")]
+const SYSTEM_NAME: &str = " OpenBSD";
 
 #[derive(Clone, Copy)]
 pub enum Source {
