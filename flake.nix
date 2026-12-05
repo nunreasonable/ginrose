@@ -6,7 +6,7 @@
     # Ginrose's build of Rosemary, as the Flatpaks ship. Point it at
     # github:microlift/rosemary for the upstream one.
     rosemary = {
-      url = "github:nunreasonable/rosemary?ref=refs/tags/ginrose-26.0.7.0";
+      url = "github:nunreasonable/rosemary?ref=refs/tags/ginrose-26.0.8.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
