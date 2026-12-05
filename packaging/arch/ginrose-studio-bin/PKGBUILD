@@ -2,7 +2,7 @@
 
 # The official build from the releases, the same binary the Flatpak runs.
 pkgname=ginrose-studio-bin
-pkgver=26.0.6.1
+pkgver=26.0.6.2
 pkgrel=1
 pkgdesc="Roblox Studio launcher for Linux, built around Rosemary (official build)"
 arch=(x86_64)
@@ -11,7 +11,7 @@ license=(GPL-3.0-or-later)
 depends=(gcc-libs glibc glib2 gtk4 libadwaita)
 options=(!strip !debug)
 source=("https://github.com/nunreasonable/ginrose/releases/download/studio-v$pkgver/ginrose-studio-$pkgver-x86_64.tar.gz")
-sha256sums=('40f3f400315957ca49dd2df869803720de18ec3ef28ecf28552279703261de20')
+sha256sums=('1ab0ed6c08d395ae6d05fed7d520d50cad0e68cf3ac1c8db1dd22f5c6fff71cc')
 
 _rosemary_optdepends=(
     'rosemary: use the rosemary package instead of a downloaded Rosemary'
