@@ -11,6 +11,7 @@ mod flavor;
 mod integrity;
 mod launch;
 mod machine;
+mod overlay;
 mod paths;
 mod presence;
 mod process;

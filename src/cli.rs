@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use crate::flavor::{self, Flavor};
-use crate::{config, desktop, integrity, launch, machine, paths, presence, roblox, ui};
+use crate::{config, desktop, integrity, launch, machine, overlay, paths, presence, roblox, ui};
 
 const USAGE: &str = "usage: ginrose [command]
 
@@ -15,7 +15,8 @@ const USAGE: &str = "usage: ginrose [command]
   install-desktop [--default]
                           add menu entries; --default also opens Roblox links with Ginrose
   uninstall-desktop       remove the menu entries
-  status                  show what is installed and what would get in the way";
+  status                  show what is installed and what would get in the way
+  overlay check           check the files in asset_overlay and say which Roblox would get";
 
 const STUDIO_USAGE: &str = "usage: ginrose-studio [command]
 
@@ -181,6 +182,39 @@ fn cli_rosemary(source: Option<&String>) -> ExitCode {
     }
 }
 
+fn cli_overlay() -> ExitCode {
+    let Some(build) = roblox::installed() else {
+        eprintln!("ginrose: Roblox is not installed");
+        return ExitCode::FAILURE;
+    };
+    if let Err(e) = integrity::client(&build.app()) {
+        eprintln!("ginrose: {}", integrity::explain(&e));
+        return ExitCode::FAILURE;
+    }
+    let manifest = match overlay::scan(&build.app(), &build.upload) {
+        Ok(manifest) => manifest,
+        Err(e) => {
+            eprintln!("ginrose: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("folder:   {}", paths::asset_overlay().display());
+    for path in manifest.accepted.keys() {
+        println!("accepted: {path}");
+    }
+    for (path, reason) in &manifest.refused {
+        println!("refused:  {path}: {reason}");
+    }
+    if !config::Config::load().overlay_enabled {
+        println!("note:     the overlay is off; turn it on in the Mods tab");
+    }
+    if manifest.refused.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
 fn cli_status() -> ExitCode {
     let flavor = flavor::current();
     let config = config::Config::load();
@@ -289,6 +323,13 @@ pub fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("status") => cli_status(),
+        Some("overlay") if !studio && args.get(1).map(String::as_str) == Some("check") => {
+            cli_overlay()
+        }
+        // The child process that checks one overlay file; see `overlay`.
+        Some("overlay-scan") if !studio && args.len() == 3 => {
+            overlay::scan_child(std::path::Path::new(&args[1]), &args[2])
+        }
         _ => {
             eprintln!("{}", usage());
             ExitCode::FAILURE

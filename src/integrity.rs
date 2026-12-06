@@ -7,7 +7,8 @@
 //! and every other file has to match the seal in `_CodeSignature/CodeResources`.
 //! A file that was changed, removed or added fails the check. The one file let
 //! in besides is the `ClientAppSettings.json` Ginrose writes, and only with
-//! allowlisted flags in it.
+//! allowlisted flags in it. The asset overlay (`overlay`) never changes the
+//! checked client: it runs a copy of it, checked again after it is made.
 //!
 //! The Darwin system files in the Rosemary prefix are what the client links
 //! against, so they are checked too, by Rosemary against the base its own build
@@ -37,7 +38,7 @@ const IDENTIFIER: &str = "com.roblox.RobloxPlayer";
 /// the root a signature carries.
 const APPLE_ROOT: &[u8] = include_bytes!("../assets/apple-root-ca.cer");
 /// Files Ginrose itself writes into the bundle, relative to `Contents/`.
-const SETTINGS_FILE: &str = "MacOS/ClientSettings/ClientAppSettings.json";
+pub(crate) const SETTINGS_FILE: &str = "MacOS/ClientSettings/ClientAppSettings.json";
 
 const SIGNED_DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.7.2");
 const MESSAGE_DIGEST: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.4");

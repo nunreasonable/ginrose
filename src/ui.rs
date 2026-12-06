@@ -9,7 +9,9 @@ use gtk::{gio, glib};
 use serde_json::Value;
 
 use crate::config::{Config, Profile};
-use crate::{butter, desktop, flags, flavor, launch, presence, roblox, studio};
+use crate::{
+    butter, desktop, flags, flavor, integrity, launch, overlay, paths, presence, roblox, studio,
+};
 
 pub type Shared = Rc<RefCell<Config>>;
 
@@ -265,6 +267,12 @@ fn main_window(app: &adw::Application) {
         Some("profiles"),
         "Profiles",
         "view-list-symbolic",
+    );
+    stack.add_titled_with_icon(
+        &mods_page(&config, &toasts),
+        Some("mods"),
+        "Mods",
+        "applications-graphics-symbolic",
     );
     let switcher = adw::ViewSwitcher::builder()
         .stack(&stack)
@@ -906,6 +914,143 @@ fn profiles_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
             }
             Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(_) => glib::ControlFlow::Break,
+        });
+    });
+    page.upcast()
+}
+
+/// The asset overlay: a switch, the folder, and what the last check found.
+fn mods_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
+    let page = adw::PreferencesPage::new();
+    let group = adw::PreferencesGroup::builder()
+        .title("Asset overlay")
+        .description("Replace Roblox's skybox, cursors, interface images, fonts and three interface sounds with your own. Put the files in the folder with the same paths as in Roblox's Contents/Resources. Ginrose checks every file before each launch and leaves out what it does not fully understand. Meshes, shaders, scripts, settings, effect and terrain textures and game sounds are never replaced. Changes that give you an advantage can get your account banned by Roblox.")
+        .build();
+    let enabled = {
+        let on = config.borrow().overlay_enabled;
+        let config = config.clone();
+        switch_row(
+            "Use the asset overlay",
+            "Off: Roblox runs exactly as it was signed",
+            on,
+            move |on| {
+                config.borrow_mut().overlay_enabled = on;
+                save(&config);
+            },
+        )
+    };
+    group.add(&enabled);
+    let folder = adw::ActionRow::builder()
+        .title("Folder")
+        .subtitle(paths::asset_overlay().display().to_string())
+        .subtitle_selectable(true)
+        .build();
+    let open = gtk::Button::with_label("Open");
+    open.set_valign(gtk::Align::Center);
+    folder.add_suffix(&open);
+    group.add(&folder);
+    let check = gtk::Button::with_label("Check now");
+    check.set_valign(gtk::Align::Center);
+    let check_row = adw::ActionRow::builder()
+        .title("Check the files")
+        .subtitle("Also done on each launch")
+        .build();
+    check_row.add_suffix(&check);
+    group.add(&check_row);
+    page.add(&group);
+
+    let list = adw::PreferencesGroup::builder().title("Files").build();
+    page.add(&list);
+    let rows: Rc<RefCell<Vec<adw::ActionRow>>> = Rc::default();
+    let show: Rc<dyn Fn(&overlay::Manifest)> = {
+        let (list, rows) = (list.clone(), rows.clone());
+        Rc::new(move |manifest| {
+            for row in rows.borrow_mut().drain(..) {
+                list.remove(&row);
+            }
+            let accepted = manifest
+                .accepted
+                .keys()
+                .map(|p| (p, "Accepted".to_string()));
+            let refused = manifest
+                .refused
+                .iter()
+                .map(|(p, r)| (p, format!("Refused: {r}")));
+            for (path, state) in accepted.chain(refused) {
+                let row = adw::ActionRow::builder()
+                    .title(path)
+                    .subtitle(&state)
+                    .use_markup(false)
+                    .subtitle_selectable(true)
+                    .build();
+                list.add(&row);
+                rows.borrow_mut().push(row);
+            }
+            if rows.borrow().is_empty() {
+                let row = adw::ActionRow::builder()
+                    .title("No files checked yet")
+                    .build();
+                list.add(&row);
+                rows.borrow_mut().push(row);
+            }
+        })
+    };
+    show(&overlay::Manifest::load());
+
+    let toasts_open = toasts.clone();
+    open.connect_clicked(move |button| {
+        let folder = paths::asset_overlay();
+        if let Err(e) = std::fs::create_dir_all(&folder) {
+            toasts_open.add_toast(adw::Toast::new(&e.to_string()));
+            return;
+        }
+        let window = button.root().and_downcast::<gtk::Window>();
+        let toasts = toasts_open.clone();
+        gtk::FileLauncher::new(Some(&gio::File::for_path(&folder))).launch(
+            window.as_ref(),
+            None::<&gio::Cancellable>,
+            move |result| {
+                if result.is_err() {
+                    toasts.add_toast(adw::Toast::new(&format!("Folder: {}", folder.display())));
+                }
+            },
+        );
+    });
+    let toasts = toasts.clone();
+    check.connect_clicked(move |button| {
+        button.set_sensitive(false);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let result = roblox::installed()
+                .ok_or_else(|| "Roblox is not installed yet".to_string())
+                .and_then(|build| {
+                    integrity::client(&build.app()).map_err(|e| integrity::explain(&e))?;
+                    overlay::scan(&build.app(), &build.upload)
+                });
+            let _ = tx.send(result);
+        });
+        let (button, show, toasts) = (button.clone(), show.clone(), toasts.clone());
+        glib::timeout_add_local(Duration::from_millis(100), move || match rx.try_recv() {
+            Ok(result) => {
+                button.set_sensitive(true);
+                match result {
+                    Ok(manifest) => {
+                        let refused = manifest.refused.len();
+                        toasts.add_toast(adw::Toast::new(&format!(
+                            "{} accepted, {refused} refused",
+                            manifest.accepted.len()
+                        )));
+                        show(&manifest);
+                    }
+                    Err(e) => toasts.add_toast(adw::Toast::new(&e)),
+                }
+                glib::ControlFlow::Break
+            }
+            Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(_) => {
+                button.set_sensitive(true);
+                glib::ControlFlow::Break
+            }
         });
     });
     page.upcast()

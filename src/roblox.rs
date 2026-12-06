@@ -1,7 +1,7 @@
 //! The macOS Roblox client, or Roblox Studio, exactly as Roblox's CDN serves
 //! it. Nothing in the bundle is changed except
 //! `ClientSettings/ClientAppSettings.json`, the file Roblox reads local flags
-//! from.
+//! from. The asset overlay's copy lives beside it, in `<upload>/play/`.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -478,11 +478,15 @@ mod tests {
         );
         assert_eq!(
             download_url_on(Flavor::Player, CDN[0], "version-212bac6bdccd4673", false),
-            format!("https://setup.rbxcdn.com/mac{CPU_DIR}/version-212bac6bdccd4673-RobloxPlayer.zip")
+            format!(
+                "https://setup.rbxcdn.com/mac{CPU_DIR}/version-212bac6bdccd4673-RobloxPlayer.zip"
+            )
         );
         assert_eq!(
             download_url_on(Flavor::Studio, CDN[0], "version-a7baca1cb08a4943", false),
-            format!("https://setup.rbxcdn.com/mac{CPU_DIR}/version-a7baca1cb08a4943-RobloxStudioApp.zip")
+            format!(
+                "https://setup.rbxcdn.com/mac{CPU_DIR}/version-a7baca1cb08a4943-RobloxStudioApp.zip"
+            )
         );
         let player = layout_for(Flavor::Player);
         assert_eq!(
@@ -504,7 +508,9 @@ mod tests {
         );
         assert_eq!(
             download_url_on(Flavor::Player, CDN[0], "version-f72abf01b4134489", true),
-            format!("https://setup.rbxcdn.com/channel/common/mac{CPU_DIR}/version-f72abf01b4134489-RobloxPlayer.zip")
+            format!(
+                "https://setup.rbxcdn.com/channel/common/mac{CPU_DIR}/version-f72abf01b4134489-RobloxPlayer.zip"
+            )
         );
     }
 }

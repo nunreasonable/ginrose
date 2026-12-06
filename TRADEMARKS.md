@@ -36,7 +36,10 @@ application ID if it:
 
 - turns off or works around the check that Roblox runs exactly as Roblox
   signed it (Ginrose Studio has no such check; that is how it is made, and
-  does not make a changed Ginrose acceptable);
+  does not make a changed Ginrose acceptable). Ginrose's own asset overlay
+  is not a way around it: the client is still checked whole, and only
+  cosmetic files that pass the overlay's checks are put in a copy; widening
+  what the overlay accepts is;
 - loads code into Roblox, or is made or advertised for cheating or exploiting;
 - passes itself off as an official build.
 

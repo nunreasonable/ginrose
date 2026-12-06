@@ -20,9 +20,12 @@ der = "0.7"
 sha2 = "0.10"
 plist = "1"
 rsa = { version = "0.9", default-features = false, features = ["std", "sha2"] }
-
-[target.'cfg(target_os = "freebsd")'.dependencies]
 libc = "0.2"
+png = "0.18"
+zune-jpeg = "0.5"
+zune-core = "0.5"
+lewton = { version = "0.10", default-features = false }
+skrifa = "0.50"
 
 [profile.release]
 lto = true

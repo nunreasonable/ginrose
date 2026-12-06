@@ -47,6 +47,9 @@ pub struct Config {
     pub region_position: String,
     /// The first-run setup has been through to the end.
     pub setup_done: bool,
+    /// Replace some of Roblox's files with the checked ones from
+    /// `asset_overlay/` (see `overlay`). Ginrose only.
+    pub overlay_enabled: bool,
 }
 
 impl Default for Config {
@@ -80,6 +83,7 @@ impl Config {
             region_badge: false,
             region_position: crate::region::DEFAULT_POSITION.to_string(),
             setup_done: false,
+            overlay_enabled: false,
         };
         match flavor {
             Flavor::Player => player,

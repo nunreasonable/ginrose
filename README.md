@@ -29,7 +29,9 @@ macOS compatibility layer. It downloads the client straight from Roblox, keeps
 it up to date, sets it up to run well, and shows what you are playing on
 Discord. The client itself is never modified: no patches, no injected code.
 The only file Ginrose writes inside it is `ClientAppSettings.json`, the one
-Roblox reads local settings from.
+Roblox reads local settings from. With the asset overlay on (below), Roblox
+runs from a copy made of hard links to the checked client, with your
+cosmetic files put in after Ginrose has checked and rewritten them.
 
 ## Features
 
@@ -50,6 +52,19 @@ Roblox reads local settings from.
 - **Machine checks** before launching: a GPU handed to a virtual machine, a
   missing NVIDIA Vulkan driver, and a video wallpaper (mpvpaper) that keeps
   decoding behind the game.
+- **Asset overlay**, off by default: your own skybox, cursors, interface
+  images, fonts and the three interface sounds, like Bloxstrap's mods and
+  Sober's `asset_overlay`. Put the files in `~/.local/share/ginrose/asset_overlay/`
+  with the paths they have in the client's `Contents/Resources` (for example
+  `PlatformContent/pc/textures/sky/sky512_bk.tex`). Only replacements of
+  cosmetic files are taken. Before each launch Ginrose reads every file whole,
+  in a process with limits on memory and time: the type must match Roblox's
+  file by content, a strict parser must account for every byte, a fixed list
+  of signs of programs, archives and scripts must not match, and PNG, DDS
+  and font files are written again by Ginrose. Meshes, shaders, scripts,
+  settings, effect, terrain and material textures and game sounds are never
+  replaced, since they can give an advantage. The Mods tab and
+  `ginrose overlay check` list what was taken and why the rest was not.
 - **Copy and paste with Ctrl.** The Mac client expects Command, which most
   Linux desktops keep for themselves.
 - Opens the **Play buttons on roblox.com**, and gives the Roblox window its
@@ -186,6 +201,7 @@ ginrose launch [link]   start Roblox, joining the game a link names
 ginrose update          download the current Roblox
 ginrose rosemary PATH   use a Rosemary binary you built
 ginrose status          what is installed and what would get in the way
+ginrose overlay check   check the asset overlay's files
 ```
 
 An account Roblox has put on a deployment channel other than LIVE is

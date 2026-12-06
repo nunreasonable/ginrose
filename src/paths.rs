@@ -54,6 +54,17 @@ pub fn installed_file() -> PathBuf {
     data_dir().join("installed.json")
 }
 
+/// The user's replacements for Roblox's files, laid out as the client's
+/// `Contents/Resources`.
+pub fn asset_overlay() -> PathBuf {
+    data_dir().join("asset_overlay")
+}
+
+/// The overlay files Ginrose accepted and wrote again, by SHA-256.
+pub fn overlay_accepted() -> PathBuf {
+    data_dir().join("overlay-accepted")
+}
+
 pub fn prefix() -> PathBuf {
     data_dir().join("prefix")
 }

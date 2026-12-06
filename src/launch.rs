@@ -11,7 +11,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use crate::config::Config;
-use crate::{flags, flavor, integrity, machine, paths, roblox, settings, studio};
+use crate::{flags, flavor, integrity, machine, overlay, paths, roblox, settings, studio};
 
 /// Process ids of the Rosemary processes running a build Ginrose installed,
 /// with the build each runs. Roblox starts its helpers by their guest path,
@@ -113,6 +113,9 @@ fn unsafe_kill(pid: i32, signal: i32) {
 pub struct Prepared {
     pub rosemary: PathBuf,
     pub build: roblox::Build,
+    /// The `Roblox.app` to run: the build's own, or the copy with the
+    /// overlay's files.
+    pub app: PathBuf,
     pub warnings: Vec<machine::Warning>,
     pub profile: Option<String>,
 }
@@ -150,8 +153,26 @@ pub fn prepare(
     progress("Checking Roblox", None);
     integrity::client(&build.app()).map_err(|e| integrity::explain(&e))?;
     integrity::prefix(&rosemary, ours().is_empty()).map_err(|e| integrity::explain(&e))?;
+    let mut warnings = warnings;
+    let app = if config.overlay_enabled {
+        progress("Checking the asset overlay", None);
+        let (app, refused) = overlay::prepare(&build)?;
+        if refused > 0 {
+            warnings.push(machine::Warning {
+                title: "Overlay files left out".into(),
+                detail: format!(
+                    "{refused} file(s) in asset_overlay were refused; the Mods tab or `ginrose overlay check` says why"
+                ),
+            });
+        }
+        app
+    } else {
+        overlay::remove_play(&build);
+        build.app()
+    };
     Ok(Prepared {
         rosemary,
+        app,
         build,
         warnings,
         profile: effective.profile,
@@ -180,6 +201,7 @@ fn prepare_studio(
         .map_err(|e| format!("could not write the FastFlags: {e}"))?;
     Ok(Prepared {
         rosemary,
+        app: build.app(),
         build,
         warnings,
         profile: None,
@@ -334,7 +356,7 @@ pub fn spawn(config: &Config, prepared: &Prepared, uri: Option<&str>) -> Result<
         // sees that it was replaced and leaves this one alone.
         let _ = std::fs::write(launch_marker(), &token);
         stop_running();
-        command.arg(prepared.build.app());
+        command.arg(&prepared.app);
         if let Some(uri) = uri.filter(|u| !u.is_empty()) {
             command.arg("-protocolString").arg(uri);
         }
