@@ -14,6 +14,9 @@ CRATES="
 	bitflags@2.13.2
 	block-buffer@0.10.4
 	bumpalo@3.20.3
+	bytemuck@1.25.2
+	bytemuck_derive@1.12.1
+	byteorder@1.5.1
 	bytes@1.12.1
 	cairo-rs@0.22.9
 	cairo-sys-rs@0.22.9
@@ -35,10 +38,13 @@ CRATES="
 	displaydoc@0.2.7
 	document-features@0.2.12
 	equivalent@1.0.3
+	fdeflate@0.3.7
 	field-offset@0.3.6
 	find-msvc-tools@0.1.14
 	flagset@0.4.7
 	flate2@1.1.10
+	foldhash@0.2.0
+	font-types@0.12.7
 	form_urlencoded@1.2.2
 	futures-channel@0.3.34
 	futures-core@0.3.34
@@ -82,6 +88,7 @@ CRATES="
 	indexmap@2.14.2
 	itoa@1.0.18
 	lazy_static@1.5.1
+	lewton@0.10.2
 	libadwaita-sys@0.9.2
 	libadwaita@0.9.2
 	libc@0.2.191
@@ -91,6 +98,7 @@ CRATES="
 	log@0.4.34
 	memchr@2.8.3
 	memoffset@0.9.1
+	miniz_oxide@0.8.9
 	miniz_oxide@0.9.1
 	nix@0.31.3
 	num-bigint-dig@0.8.6
@@ -108,6 +116,7 @@ CRATES="
 	pkcs8@0.10.2
 	pkg-config@0.3.34
 	plist@1.10.1
+	png@0.18.1
 	potential_utf@0.1.6
 	powerfmt@0.2.1
 	ppv-lite86@0.2.21
@@ -118,6 +127,7 @@ CRATES="
 	rand@0.8.8
 	rand_chacha@0.3.1
 	rand_core@0.6.4
+	read-fonts@0.47.0
 	regex-automata@0.4.18
 	regex-syntax@0.8.11
 	regex@1.13.1
@@ -137,6 +147,7 @@ CRATES="
 	shlex@2.0.1
 	signature@2.2.0
 	simd-adler32@0.3.10
+	skrifa@0.50.0
 	slab@0.4.12
 	smallvec@1.16.3
 	spin@0.9.9
@@ -153,6 +164,7 @@ CRATES="
 	time-macros@0.2.32
 	time@0.3.55
 	tinystr@0.8.4
+	tinyvec@1.13.3
 	tls_codec@0.4.2
 	tls_codec_derive@0.4.2
 	toml@1.1.8+spec-1.1.0
@@ -203,6 +215,8 @@ CRATES="
 	zlib-rs@0.6.8
 	zmij@1.0.23
 	zopfli@0.8.4
+	zune-core@0.5.4
+	zune-jpeg@0.5.15
 "
 
 inherit cargo optfeature xdg
