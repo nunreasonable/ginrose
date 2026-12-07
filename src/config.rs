@@ -24,8 +24,22 @@ pub struct Config {
     pub presentation: String,
     pub gamemode: bool,
     pub mangohud: bool,
-    /// Limit Vulkan to the NVIDIA driver when it is installed.
+    /// The GPU Roblox draws with, as `gpu` names it (`vendor:device[:n]`).
+    /// Empty lets Rosemary choose.
+    pub gpu: String,
+    /// What Ginrose before 26.1 had instead of `gpu`: limit Vulkan to the
+    /// NVIDIA driver. Read once, into `gpu`; see [`Config::migrate`].
     pub nvidia_only: bool,
+    /// `ROSEMARY_ULOCK_SPINS`; this and the four after it are [`SWITCHES`].
+    pub longer_spin: bool,
+    /// `ROSEMARY_PLAIN_CTRL_CLICK`.
+    pub ctrl_click_left: bool,
+    /// `ROSEMARY_CONFINE_POINTER`.
+    pub confine_pointer: bool,
+    /// `ROSEMARY_DECORATIONS=server`.
+    pub server_title_bar: bool,
+    /// `ROSEMARY_METAL_RECORD_THREAD`.
+    pub metal_thread: bool,
     /// `ROSEMARY_CONTROL_EDIT_KEYS`: Control-C/V/X/A/Z act as Command.
     pub control_edit_keys: bool,
     /// Keep a video wallpaper paused while Roblox runs, through mpvpaper's
@@ -71,7 +85,13 @@ impl Config {
             presentation: "mailbox".into(),
             gamemode: true,
             mangohud: false,
-            nvidia_only: true,
+            gpu: String::new(),
+            nvidia_only: false,
+            longer_spin: false,
+            ctrl_click_left: false,
+            confine_pointer: false,
+            server_title_bar: false,
+            metal_thread: false,
             control_edit_keys: true,
             pause_wallpaper: true,
             auto_update: true,
@@ -163,12 +183,76 @@ pub struct Profile {
     pub flags: BTreeMap<String, Value>,
 }
 
+/// The Rosemary settings Ginrose has a switch for: the variable and the value
+/// an on switch gives it. Ginrose before 26.1 kept them in `extra_env`.
+pub const SWITCHES: [(&str, &str); 5] = [
+    ("ROSEMARY_ULOCK_SPINS", "10000"),
+    ("ROSEMARY_PLAIN_CTRL_CLICK", "1"),
+    ("ROSEMARY_CONFINE_POINTER", "1"),
+    ("ROSEMARY_DECORATIONS", "server"),
+    ("ROSEMARY_METAL_RECORD_THREAD", "1"),
+];
+
 impl Config {
     pub fn load() -> Config {
-        std::fs::read(paths::config_file())
+        let mut config: Config = std::fs::read(paths::config_file())
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        config.migrate(flavor::current(), crate::gpu::list);
+        config
+    }
+
+    /// The switches' settings, in the order of [`SWITCHES`].
+    pub fn switches(&self) -> [bool; 5] {
+        [
+            self.longer_spin,
+            self.ctrl_click_left,
+            self.confine_pointer,
+            self.server_title_bar,
+            self.metal_thread,
+        ]
+    }
+
+    pub fn switches_mut(&mut self) -> [&mut bool; 5] {
+        [
+            &mut self.longer_spin,
+            &mut self.ctrl_click_left,
+            &mut self.confine_pointer,
+            &mut self.server_title_bar,
+            &mut self.metal_thread,
+        ]
+    }
+
+    /// Bring settings an older Ginrose wrote up to date. A switch kept in
+    /// `extra_env` with its value becomes its field (Ginrose only: Ginrose
+    /// Studio shows `extra_env` as it is). "NVIDIA only" becomes the NVIDIA
+    /// GPU, once one is there to choose: while it is away, as in a virtual
+    /// machine, it waits.
+    fn migrate(&mut self, flavor: Flavor, gpus: impl FnOnce() -> Vec<crate::gpu::Gpu>) {
+        if flavor == Flavor::Player {
+            let set: Vec<bool> = SWITCHES
+                .iter()
+                .map(|(name, value)| self.extra_env.get(*name).is_some_and(|v| v == value))
+                .collect();
+            for (i, on) in self.switches_mut().into_iter().enumerate() {
+                *on |= set[i];
+            }
+            for ((name, _), set) in SWITCHES.iter().zip(set) {
+                if set {
+                    self.extra_env.remove(*name);
+                }
+            }
+        }
+        if !self.nvidia_only {
+            return;
+        }
+        if !self.gpu.is_empty() {
+            self.nvidia_only = false;
+        } else if let Some(nvidia) = gpus().into_iter().find(|g| g.driver == "nvidia") {
+            self.gpu = nvidia.id;
+            self.nvidia_only = false;
+        }
     }
 
     /// The settings as the file holds them now. Unlike `load`, a file that is
@@ -264,12 +348,14 @@ impl Config {
 }
 
 fn read_from(path: &std::path::Path) -> Result<Config, String> {
-    match std::fs::read(path) {
+    let mut config: Config = match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|e| format!("{} is not valid JSON: {e}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
-        Err(e) => Err(format!("{}: {e}", path.display())),
-    }
+            .map_err(|e| format!("{} is not valid JSON: {e}", path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    config.migrate(flavor::current(), crate::gpu::list);
+    Ok(config)
 }
 
 pub struct Effective {
@@ -337,6 +423,65 @@ mod tests {
         std::fs::write(&path, r#"{"extra_env": {"ROSEMARY_STATS": "1",}}"#).unwrap();
         assert!(read_from(&path).unwrap_err().contains("not valid JSON"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn gpus() -> Vec<crate::gpu::Gpu> {
+        let gpu = |id: &str, driver: &str| crate::gpu::Gpu {
+            id: id.into(),
+            pci: String::new(),
+            name: String::new(),
+            driver: driver.into(),
+        };
+        vec![gpu("8086:4680", "i915"), gpu("10de:2d04", "nvidia")]
+    }
+
+    /// A file as Ginrose 26.0.7 wrote it, with the setup's switches on.
+    const OLD: &str = r#"{"frame_cap": 240, "nvidia_only": true, "extra_env": {
+        "ROSEMARY_ULOCK_SPINS": "10000", "ROSEMARY_CONFINE_POINTER": "1",
+        "ROSEMARY_DECORATIONS": "client", "ROSEMARY_STATS": "1"}}"#;
+
+    #[test]
+    fn an_old_file_keeps_its_settings() {
+        let mut config: Config = serde_json::from_str(OLD).unwrap();
+        config.migrate(Flavor::Player, gpus);
+        assert_eq!(config.frame_cap, 240);
+        assert_eq!(config.switches(), [true, false, true, false, false]);
+        // A value the switch does not set stays the user's own.
+        assert_eq!(config.extra_env.len(), 2);
+        assert_eq!(config.extra_env["ROSEMARY_DECORATIONS"], "client");
+        assert_eq!(config.extra_env["ROSEMARY_STATS"], "1");
+        assert_eq!(config.gpu, "10de:2d04");
+        assert!(!config.nvidia_only);
+        // Done once: choosing "Automatic" afterwards stays so.
+        config.gpu.clear();
+        config.migrate(Flavor::Player, gpus);
+        assert_eq!(config.gpu, "");
+    }
+
+    #[test]
+    fn nvidia_only_waits_for_the_nvidia_gpu() {
+        let mut config: Config = serde_json::from_str(OLD).unwrap();
+        config.migrate(Flavor::Player, || gpus().into_iter().take(1).collect());
+        assert!(config.gpu.is_empty() && config.nvidia_only);
+        config.migrate(Flavor::Player, gpus);
+        assert_eq!(config.gpu, "10de:2d04");
+    }
+
+    #[test]
+    fn studio_keeps_its_extra_environment() {
+        let mut config: Config = serde_json::from_str(OLD).unwrap();
+        config.migrate(Flavor::Studio, gpus);
+        assert_eq!(config.switches(), [false; 5]);
+        assert_eq!(config.extra_env.len(), 4);
+        assert_eq!(config.gpu, "10de:2d04");
+    }
+
+    #[test]
+    fn a_new_file_lets_rosemary_choose() {
+        let mut config = Config::default();
+        config.migrate(Flavor::Player, || panic!("no GPU lookup needed"));
+        assert!(config.gpu.is_empty() && !config.nvidia_only);
+        assert_eq!(config.switches(), [false; 5]);
     }
 
     #[test]

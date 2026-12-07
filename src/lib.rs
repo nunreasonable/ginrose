@@ -8,6 +8,7 @@ mod desktop;
 mod discord;
 mod flags;
 mod flavor;
+mod gpu;
 mod integrity;
 mod launch;
 mod machine;

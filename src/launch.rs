@@ -248,13 +248,11 @@ fn environment(config: &Config, command: &mut Command) {
     if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         command.env("SDL_VIDEO_DRIVER", "wayland");
     }
-    if config.nvidia_only
-        && machine::gpus_in_vms().is_empty()
-        && let Some(icd) = machine::nvidia_icd()
-    {
-        command.env("VK_DRIVER_FILES", icd);
-        command.env("__GL_SHADER_DISK_CACHE_SIZE", "10737418240");
-        command.env("__GL_SHADER_DISK_CACHE_SKIP_CLEANUP", "1");
+    crate::gpu::environment(&config.gpu, command);
+    for ((name, value), on) in crate::config::SWITCHES.iter().zip(config.switches()) {
+        if on {
+            command.env(name, value);
+        }
     }
     if config.control_edit_keys {
         match studio {
