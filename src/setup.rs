@@ -1,5 +1,5 @@
-//! The first-run setup: Rosemary, Roblox, Discord, Rosemary's own settings
-//! and the desktop, one page each, then the launcher. Ginrose Studio's has the
+//! The first-run setup: Rosemary, Roblox, the GPU, Discord, Rosemary's own
+//! settings and the desktop, one page each, then the launcher. Ginrose Studio's has the
 //! same pages for Roblox Studio, without Discord and Rosemary's settings, which
 //! its Advanced tab has.
 
@@ -43,42 +43,6 @@ pub fn studio_wordmark(height: i32) -> gtk::Picture {
     picture.set_size_request(-1, height);
     picture
 }
-
-/// The Rosemary settings the advanced page has a switch for: the variable, the
-/// value it is set to, and the switch's title and subtitle. Ginrose's own
-/// settings cover the others it sets; any other goes in the settings file.
-const ROSEMARY_SWITCHES: &[(&str, &str, &str, &str)] = &[
-    (
-        "ROSEMARY_ULOCK_SPINS",
-        "10000",
-        "Wait longer before sleeping (recommended)",
-        "More frames in games that run far above the refresh rate, for a little more CPU. Ginrose's Rosemary built after December 3, 2026 only; older ones ignore it",
-    ),
-    (
-        "ROSEMARY_PLAIN_CTRL_CLICK",
-        "1",
-        "Control-click is a left click",
-        "For games where Control crouches. Otherwise a left click made while holding Control is a right click, as on a Mac",
-    ),
-    (
-        "ROSEMARY_CONFINE_POINTER",
-        "1",
-        "Keep the pointer in the window",
-        "The pointer cannot leave the window that has focus",
-    ),
-    (
-        "ROSEMARY_DECORATIONS",
-        "server",
-        "Desktop's title bar",
-        "The desktop draws the window's title bar, instead of Rosemary's Mac-style one",
-    ),
-    (
-        "ROSEMARY_METAL_RECORD_THREAD",
-        "1",
-        "Translate Metal on a thread of its own",
-        "Experimental, Ginrose's Rosemary only. Takes the translation off the game's thread but costs more for each draw, so most games run slower with it: compare before keeping it",
-    ),
-];
 
 fn page(title: &str, text: &str) -> (gtk::Box, gtk::Box) {
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 18);
@@ -179,15 +143,15 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     let (rosemary_page, inner) = match (studio, flatpak) {
         (false, _) => page(
             "Rosemary",
-            "Rosemary is what runs macOS programs on Linux. Use one you have, or download one. Both have voice chat and Ctrl for copy and paste. Ginrose's build also keeps the cursor in sync after switching windows, but needs SDL 3.4 and a recent distro; the official one runs anywhere.",
+            "Rosemary is what runs macOS programs on Linux. ginrose-rosemary is Ginrose's own: it has the fixes that are not in the official one yet, more frames and the GPU choice, but needs SDL 3.4 and a recent distro. The official one runs anywhere. You can also use one you have.",
         ),
         (true, false) => page(
             "Rosemary",
-            "Rosemary is what runs macOS programs on Linux. Use one you have, or download one. Ginrose's build has the fixes Studio needs (drag and drop between its panels, video, a quiet idle loop) but needs SDL 3.4 and a recent distro; the official one runs anywhere.",
+            "Rosemary is what runs macOS programs on Linux. Use one you have, or download one. ginrose-rosemary has the fixes Studio needs (drag and drop between its panels, video, a quiet idle loop) but needs SDL 3.4 and a recent distro; the official one runs anywhere.",
         ),
         (true, true) => page(
             "Rosemary",
-            "Rosemary is what runs macOS programs on Linux. Ginrose Studio comes with Ginrose's build, which has the fixes Studio needs. You can choose another binary instead, here or later in Settings; it has to run inside the Flatpak.",
+            "Rosemary is what runs macOS programs on Linux. Ginrose Studio comes with ginrose-rosemary, which has the fixes Studio needs. You can choose another binary instead, here or later in Settings; it has to run inside the Flatpak.",
         ),
     };
     let found = gtk::Label::new(None);
@@ -205,9 +169,9 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     };
     describe_found();
     let choose = gtk::Button::with_label("Choose a Rosemary binary…");
+    let fetch_fork = gtk::Button::with_label("Download ginrose-rosemary (recommended)");
+    fetch_fork.add_css_class("suggested-action");
     let fetch = gtk::Button::with_label("Download the official Rosemary");
-    fetch.add_css_class("suggested-action");
-    let fetch_fork = gtk::Button::with_label("Download Ginrose's Rosemary");
     let bar = gtk::ProgressBar::new();
     bar.set_visible(false);
     let line = gtk::Label::new(None);
@@ -236,8 +200,8 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
         found.upcast_ref::<gtk::Widget>(),
         choose.upcast_ref(),
         butter.upcast_ref(),
-        fetch.upcast_ref(),
         fetch_fork.upcast_ref(),
+        fetch.upcast_ref(),
         bar.upcast_ref(),
         line.upcast_ref(),
     ] {
@@ -253,7 +217,6 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     // build is released for FreeBSD too. Neither runs on OpenBSD yet.
     if cfg!(target_os = "freebsd") {
         fetch.set_visible(false);
-        fetch_fork.add_css_class("suggested-action");
     }
     if cfg!(target_os = "openbsd") {
         fetch.set_visible(false);
@@ -364,6 +327,25 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     }
     stack.add_named(&roblox_page, Some("roblox"));
 
+    // Graphics, only when there is a GPU to choose. The choice is read at the
+    // end, as the other pages' are.
+    let (graphics_page, inner) = page(
+        "Graphics",
+        "This machine has more than one GPU. Automatic lets Rosemary choose, a dedicated GPU first; you can change it later in Graphics.",
+    );
+    let saved = config.borrow().gpu.clone();
+    let gpu = Rc::new(RefCell::new(saved.clone()));
+    let group = adw::PreferencesGroup::new();
+    {
+        let gpu = gpu.clone();
+        group.add(&crate::ui::graphics::gpu_row(&saved, move |id| {
+            *gpu.borrow_mut() = id.to_string()
+        }));
+    }
+    inner.append(&group);
+    stack.add_named(&graphics_page, Some("graphics"));
+    let many_gpus = !studio && crate::gpu::list().len() > 1;
+
     // Discord.
     let (discord_page, inner) = page(
         "Discord",
@@ -408,12 +390,12 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     // saves over a file it cannot read.
     let (advanced_page, inner) = page(
         "Advanced",
-        "Optional. Rosemary settings that stay off unless asked for. They are environment variables in Ginrose's settings file, under extra_env, where you can also write any other Rosemary allows. They take effect the next time Roblox opens.",
+        "Optional. Rosemary settings that stay off unless asked for, and take effect the next time Roblox opens. Later they are in System, Input and window, and in Graphics, Performance. Any other setting Rosemary allows goes in the settings file, under extra_env.",
     );
     let group = adw::PreferencesGroup::new();
-    let switches: Vec<adw::SwitchRow> = ROSEMARY_SWITCHES
+    let switches: Vec<adw::SwitchRow> = crate::ui::SWITCH_TEXT
         .iter()
-        .map(|(_, _, title, subtitle)| {
+        .map(|(title, subtitle)| {
             let row = adw::SwitchRow::builder()
                 .title(*title)
                 .subtitle(*subtitle)
@@ -439,9 +421,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     // A switch is on when the file has its variable set to its value. A switch
     // that already shows what the last good read of the file holds has nothing
     // to change, which is also what keeps setting it from here from looping.
-    let set_in = |config: &Config, name: &str, value: &str| {
-        config.extra_env.get(name).is_some_and(|v| v == value)
-    };
+    let set_in = |config: &Config, index: usize| config.switches()[index];
     let reread = {
         let (config, switches, status) = (config.clone(), switches.clone(), status.clone());
         move || -> bool {
@@ -461,8 +441,8 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
                         ),
                     });
                     *config.borrow_mut() = read;
-                    for (row, (name, value, _, _)) in switches.iter().zip(ROSEMARY_SWITCHES) {
-                        row.set_active(set_in(&config.borrow(), name, value));
+                    for (index, row) in switches.iter().enumerate() {
+                        row.set_active(set_in(&config.borrow(), index));
                     }
                     true
                 }
@@ -473,19 +453,16 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
             }
         }
     };
-    for (row, (name, value, _, _)) in switches.iter().zip(ROSEMARY_SWITCHES) {
+    for (index, row) in switches.iter().enumerate() {
         let (config, status, reread) = (config.clone(), status.clone(), reread.clone());
         row.connect_active_notify(move |row| {
-            if row.is_active() == set_in(&config.borrow(), name, value) {
+            if row.is_active() == set_in(&config.borrow(), index) {
                 return;
             }
             let saved = Config::read()
                 .map_err(|e| format!("{e}. Nothing is saved until it is fixed."))
                 .and_then(|mut read| {
-                    match row.is_active() {
-                        true => read.extra_env.insert(name.to_string(), value.to_string()),
-                        false => read.extra_env.remove(*name),
-                    };
+                    *read.switches_mut()[index] = row.is_active();
                     read.save()
                         .map_err(|e| format!("Could not save the settings: {e}"))
                 });
@@ -496,7 +473,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
                 }
                 Err(e) => {
                     status.set_text(&e);
-                    row.set_active(set_in(&config.borrow(), name, value));
+                    row.set_active(set_in(&config.borrow(), index));
                 }
             }
         });
@@ -574,15 +551,20 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     }
     stack.add_named(&desktop_page, Some("desktop"));
 
-    let pages: &[&str] = match (studio, flatpak) {
-        (true, _) => &["welcome", "rosemary", "roblox", "desktop"],
-        (false, true) => &[
+    let mut pages: Vec<&str> = match (studio, flatpak) {
+        (true, _) => vec!["welcome", "rosemary", "roblox", "desktop"],
+        (false, true) => vec![
             "welcome", "roblox", "discord", "region", "advanced", "desktop",
         ],
-        (false, false) => &[
+        (false, false) => vec![
             "welcome", "rosemary", "roblox", "discord", "region", "advanced", "desktop",
         ],
     };
+    if many_gpus {
+        let after_roblox = pages.iter().position(|p| *p == "roblox").unwrap() + 1;
+        pages.insert(after_roblox, "graphics");
+    }
+    let pages = Rc::new(pages);
     let index = Rc::new(Cell::new(0usize));
     let back = gtk::Button::with_label("Back");
     let next = gtk::Button::with_label("Next");
@@ -603,7 +585,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
         .build();
     let show = {
         let (stack, back, next, index) = (stack.clone(), back.clone(), next.clone(), index.clone());
-        let reread = reread.clone();
+        let (reread, pages) = (reread.clone(), pages.clone());
         move || {
             let i = index.get();
             // Whatever was written in the file meanwhile is kept.
@@ -646,6 +628,10 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
                 c.discord.enabled = enabled.is_active();
                 c.region_badge = region.is_active();
                 c.region_position = crate::region::position_name(position.selected()).to_string();
+                if many_gpus && *gpu.borrow() != c.gpu {
+                    c.gpu = gpu.borrow().clone();
+                    c.nvidia_only = false;
+                }
                 c.setup_done = true;
             }
             let _ = config.borrow().save();
