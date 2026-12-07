@@ -160,7 +160,7 @@ fn clip(text: &str, most: usize) -> String {
 
 /// The distribution's own name, or the kernel's where it has none. Inside the
 /// Flatpak, /etc/os-release is the runtime's and the host's is under /run/host.
-fn os_name() -> String {
+pub fn os_name() -> String {
     [
         "/run/host/os-release",
         "/etc/os-release",

@@ -232,7 +232,46 @@ fn icd_dirs() -> Vec<PathBuf> {
     let mut dirs = list("XDG_CONFIG_DIRS", "/etc/xdg");
     dirs.push(PathBuf::from("/etc/vulkan/icd.d"));
     dirs.extend(list("XDG_DATA_DIRS", "/usr/local/share:/usr/share"));
-    dirs
+    let mut unique = Vec::new();
+    for dir in dirs {
+        if !unique.contains(&dir) {
+            unique.push(dir);
+        }
+    }
+    unique
+}
+
+/// The driver library a Vulkan driver manifest names; empty when it names
+/// none.
+fn library_of(manifest: &Path) -> String {
+    let json: Option<Value> = std::fs::read(manifest)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let library = json
+        .as_ref()
+        .and_then(|m| m["ICD"]["library_path"].as_str());
+    library.unwrap_or("").to_string()
+}
+
+/// Every Vulkan driver manifest on this machine, with the library each names,
+/// for the diagnostic.
+pub fn all_icds() -> Vec<(PathBuf, String)> {
+    let mut found = Vec::new();
+    for dir in icd_dirs() {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            let mut files: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|f| f.extension().is_some_and(|e| e == "json"))
+                .collect();
+            files.sort();
+            found.extend(files.into_iter().map(|f| {
+                let library = library_of(&f);
+                (f, library)
+            }));
+        }
+    }
+    found
 }
 
 /// The start of the file name of each kernel driver's Vulkan driver. Intel's
@@ -268,14 +307,8 @@ fn icds_in(dirs: &[PathBuf], driver: &str) -> Vec<PathBuf> {
                 continue;
             }
             seen.push(name);
-            let manifest: Option<Value> = std::fs::read(&file)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-            let path = manifest
-                .as_ref()
-                .and_then(|m| m["ICD"]["library_path"].as_str())
-                .unwrap_or("");
-            let file_name = Path::new(path).file_name().unwrap_or_default();
+            let path = library_of(&file);
+            let file_name = Path::new(&path).file_name().unwrap_or_default();
             if file_name.to_string_lossy().starts_with(library) {
                 found.push(file);
             }

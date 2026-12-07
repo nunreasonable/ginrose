@@ -88,6 +88,11 @@ pub fn mimeapps_list() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("mimeapps.list")
 }
 
+/// The last launch's error, for the diagnostic; gone once a launch works.
+pub fn last_error() -> PathBuf {
+    logs_dir().with_file_name("last-error")
+}
+
 pub fn applications_dir() -> PathBuf {
     xdg("XDG_DATA_HOME", ".local/share").join("applications")
 }

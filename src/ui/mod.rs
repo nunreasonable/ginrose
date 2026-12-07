@@ -42,12 +42,13 @@ pub fn start(config: Config, uri: Option<String>) -> mpsc::Receiver<Message> {
         let progress = move |text: &str, fraction: Option<f64>| {
             let _ = progress_tx.send(Message::Progress(text.to_string(), fraction));
         };
+        let failed = |e: String| {
+            crate::diagnostic::remember_error(Some(&e));
+            let _ = tx.send(Message::Failed(e));
+        };
         let prepared = match launch::prepare(&config, uri.as_deref(), &progress) {
             Ok(prepared) => prepared,
-            Err(e) => {
-                let _ = tx.send(Message::Failed(e));
-                return;
-            }
+            Err(e) => return failed(e),
         };
         for warning in &prepared.warnings {
             let _ = tx.send(Message::Warning(
@@ -57,11 +58,9 @@ pub fn start(config: Config, uri: Option<String>) -> mpsc::Receiver<Message> {
         }
         let child = match launch::spawn(&config, &prepared, uri.as_deref()) {
             Ok(child) => child,
-            Err(e) => {
-                let _ = tx.send(Message::Failed(e));
-                return;
-            }
+            Err(e) => return failed(e),
         };
+        crate::diagnostic::remember_error(None);
         let _ = tx.send(Message::Started(prepared.profile.clone()));
         let (visible_tx, log) = (tx.clone(), child.log.clone());
         std::thread::spawn(move || {

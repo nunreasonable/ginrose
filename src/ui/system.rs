@@ -301,6 +301,24 @@ fn help_group(
     app: &adw::Application,
 ) -> adw::PreferencesGroup {
     let group = group("Help", "");
+    let (report_row, copy) = button_row(
+        "Diagnostic",
+        "The system, GPUs, Rosemary and settings, for a bug report. No tokens, and your home folder shows as ~",
+        "Copy",
+    );
+    {
+        let toasts = toasts.clone();
+        copy.connect_clicked(move |button| {
+            button.set_sensitive(false);
+            let (button, toasts) = (button.clone(), toasts.clone());
+            on_thread(crate::diagnostic::report, move |report| {
+                button.set_sensitive(true);
+                button.clipboard().set_text(&report);
+                toasts.add_toast(adw::Toast::new("Diagnostic copied"));
+            });
+        });
+    }
+    group.add(&report_row);
     let (file_row, open) = button_row(
         "Settings file",
         &paths::config_file().display().to_string(),

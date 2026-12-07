@@ -5,6 +5,7 @@ mod butter;
 mod cli;
 mod config;
 mod desktop;
+mod diagnostic;
 mod discord;
 mod flags;
 mod flavor;

@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use crate::flavor::{self, Flavor};
-use crate::{config, desktop, integrity, launch, machine, overlay, paths, presence, roblox, ui};
+use crate::{config, desktop, integrity, launch, overlay, paths, presence, roblox, ui};
 
 const USAGE: &str = "usage: ginrose [command]
 
@@ -56,6 +56,7 @@ fn cli_launch(uri: Option<String>) -> ExitCode {
     let prepared = match launch::prepare(&config, uri.as_deref(), &print_progress) {
         Ok(prepared) => prepared,
         Err(e) => {
+            crate::diagnostic::remember_error(Some(&e));
             eprintln!("\n{}: {e}", command());
             return ExitCode::FAILURE;
         }
@@ -67,10 +68,12 @@ fn cli_launch(uri: Option<String>) -> ExitCode {
     let child = match launch::spawn(&config, &prepared, uri.as_deref()) {
         Ok(child) => child,
         Err(e) => {
+            crate::diagnostic::remember_error(Some(&e));
             eprintln!("{}: {e}", command());
             return ExitCode::FAILURE;
         }
     };
+    crate::diagnostic::remember_error(None);
     if flavor::is_studio() {
         // No Discord for Studio: wait for it, or for the hand-off to the
         // Studio already running.
@@ -181,49 +184,7 @@ fn cli_overlay() -> ExitCode {
 }
 
 fn cli_status() -> ExitCode {
-    let flavor = flavor::current();
-    let config = config::Config::load();
-    let rosemary = config.rosemary_path();
-    println!(
-        "rosemary: {}",
-        rosemary
-            .as_ref()
-            .map_or("not found".into(), |p| p.display().to_string())
-    );
-    let client = match flavor {
-        Flavor::Player => "roblox:  ",
-        Flavor::Studio => "studio:  ",
-    };
-    println!(
-        "{client} {}",
-        roblox::installed().map_or("not installed".into(), |b| format!(
-            "{} ({})",
-            b.version, b.upload
-        ))
-    );
-    println!(
-        "links:    {}",
-        match (desktop::is_default(), flavor) {
-            (true, Flavor::Player) => "opened by Ginrose",
-            (true, Flavor::Studio) => "opened by Ginrose Studio",
-            (false, _) => "opened by another program",
-        }
-    );
-    if flavor == Flavor::Studio {
-        let running = launch::running_builds();
-        if !running.is_empty() {
-            println!(
-                "running:  {}",
-                running.into_iter().collect::<Vec<_>>().join(", ")
-            );
-        }
-        println!("prefix:   {}", paths::prefix().display());
-        println!("plugins:  {}", paths::studio_plugins().display());
-        println!("logs:     {}", paths::logs_dir().display());
-    }
-    for warning in machine::check(&config, None) {
-        println!("warning:  {}: {}", warning.title, warning.detail);
-    }
+    print!("{}", crate::diagnostic::report());
     ExitCode::SUCCESS
 }
 
