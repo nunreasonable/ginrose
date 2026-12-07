@@ -15,7 +15,7 @@ const USAGE: &str = "usage: ginrose [command]
   install-desktop [--default]
                           add menu entries; --default also opens Roblox links with Ginrose
   uninstall-desktop       remove the menu entries
-  status                  show what is installed and what would get in the way
+  status                  a diagnostic: the system, GPUs, Rosemary, Roblox and settings
   overlay check           check the files in asset_overlay and say which Roblox would get";
 
 const STUDIO_USAGE: &str = "usage: ginrose-studio [command]
@@ -31,7 +31,7 @@ const STUDIO_USAGE: &str = "usage: ginrose-studio [command]
   install-desktop [--default]
                           add menu entries; --default also opens Studio links with Ginrose Studio
   uninstall-desktop       remove the menu entries
-  status                  show what is installed, where, and what would get in the way";
+  status                  a diagnostic: the system, GPUs, Rosemary, Studio and settings";
 
 fn usage() -> &'static str {
     match flavor::current() {

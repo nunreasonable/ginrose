@@ -48,9 +48,13 @@ cosmetic files put in after Ginrose has checked and rewritten them.
   BloxstrapRPC convention can set their own text and images.
 - **Server location**, off by default: where the server you join is, shown
   for a few seconds over the game. Ginrose asks ipinfo.io about the server's
-  address (needs Ginrose's Rosemary build, below).
+  address (needs ginrose-rosemary, below).
+- **GPU choice** on machines with more than one. Ginrose names the card to
+  ginrose-rosemary and limits Vulkan to that card's driver, so the choice
+  also holds with the official Rosemary when the cards are from different
+  vendors.
 - **Machine checks** before launching: a GPU handed to a virtual machine, a
-  missing NVIDIA Vulkan driver, and a video wallpaper (mpvpaper) that keeps
+  chosen GPU that is not there, and a video wallpaper (mpvpaper) that keeps
   decoding behind the game.
 - **Asset overlay**, off by default: your own skybox, cursors, interface
   images, fonts and the three interface sounds, like Bloxstrap's mods and
@@ -63,12 +67,18 @@ cosmetic files put in after Ginrose has checked and rewritten them.
   of signs of programs, archives and scripts must not match, and PNG, DDS
   and font files are written again by Ginrose. Meshes, shaders, scripts,
   settings, effect, terrain and material textures and game sounds are never
-  replaced, since they can give an advantage. The Mods tab and
-  `ginrose overlay check` list what was taken and why the rest was not.
+  replaced, since they can give an advantage. The Game tab's Asset overlay
+  page and `ginrose overlay check` list what was taken and why the rest was
+  not.
 - **Copy and paste with Ctrl.** The Mac client expects Command, which most
   Linux desktops keep for themselves.
 - Opens the **Play buttons on roblox.com**, and gives the Roblox window its
   icon in taskbars and docks.
+- **Settings in tabs by subject**: Play, Graphics, Game, Integrations and
+  System. Play turns into Stop while Roblox runs. System updates, verifies
+  and repairs Roblox, downloads or updates Rosemary, and copies a diagnostic
+  for bug reports (`ginrose status` prints the same), with your home folder
+  shown as `~` and no tokens.
 
 ## Install
 
@@ -97,7 +107,8 @@ flatpak install --user flathub org.gnome.Platform//51
 flatpak install --user me.daeese.apps.ginrose.flatpak
 ```
 
-The Flatpak comes with Ginrose's build of Rosemary: upstream
+The Flatpak comes with ginrose-rosemary, Ginrose's fork of Rosemary
+([nunreasonable/ginrose-rosemary](https://github.com/nunreasonable/ginrose-rosemary)): upstream
 [main](https://github.com/microlift/rosemary) plus Ginrose's open pull
 requests. Upstream already has microphone input for voice chat and lets Ctrl
 stand in for Command in copy and paste. On top of that, one change
@@ -131,7 +142,7 @@ sudo dnf install ./ginrose-<version>-1.x86_64.rpm           # Fedora
 
 On an aarch64 (ARM64) computer the tarball, the Flatpak (`.aarch64.flatpak`)
 and the Debian and RPM packages are built for it too (`_arm64.deb`,
-`.aarch64.rpm`), and so is Ginrose's Rosemary (`rosemary-ginrose-aarch64`);
+`.aarch64.rpm`), and so is ginrose-rosemary (`rosemary-ginrose-aarch64`);
 Arch Linux has no aarch64 build. They are built on GitHub's ARM machines and
 have not been tried on ARM hardware yet.
 
@@ -142,7 +153,7 @@ Fedora and openSUSE, NixOS and Gentoo. See
 ### FreeBSD
 
 Flatpak doesn't run on FreeBSD, so Ginrose is installed natively there. Each
-release has FreeBSD builds of Ginrose and of Ginrose's Rosemary, the files whose
+release has FreeBSD builds of Ginrose and of ginrose-rosemary, the files whose
 names end in `-freebsd`. Install them for your user:
 
 ```sh
@@ -200,7 +211,7 @@ ginrose setup           run the setup again
 ginrose launch [link]   start Roblox, joining the game a link names
 ginrose update          download the current Roblox
 ginrose rosemary PATH   use a Rosemary binary you built
-ginrose status          what is installed and what would get in the way
+ginrose status          a diagnostic: the system, GPUs, Rosemary, Roblox and settings
 ginrose overlay check   check the asset overlay's files
 ```
 
@@ -212,21 +223,16 @@ Rosemary. Write the channel's name, as Roblox's logs show it, to
 
 ## More frames per second
 
-Recommended: turn on **Wait longer before sleeping** on the setup's Advanced
-page (`ginrose setup`), or add it under `extra_env` in
+Recommended: turn on **Wait longer before sleeping** in the Graphics tab,
+under Performance (the setup's Advanced page has it too). In
 `~/.config/ginrose/config.json` (Flatpak:
-`~/.var/app/me.daeese.apps.ginrose/config/ginrose/config.json`):
-
-```json
-"extra_env": {
-  "ROSEMARY_ULOCK_SPINS": "10000"
-}
-```
+`~/.var/app/me.daeese.apps.ginrose/config/ginrose/config.json`) it is
+`"longer_spin": true`, which sets `ROSEMARY_ULOCK_SPINS=10000`.
 
 A thread that waits for another one then spins a little longer before it
 sleeps. In games that run far above the refresh rate this gave about 30% more
 frames per second on one test machine, for a little more CPU. It needs
-Ginrose's Rosemary built after December 3, 2026; older builds ignore it.
+ginrose-rosemary built after December 3, 2026; older builds ignore it.
 
 ## Ginrose Studio
 
@@ -303,7 +309,7 @@ ginrose-studio update           download the current Roblox Studio
 ginrose-studio repair           download Studio again and repair the prefix
 ginrose-studio rosemary PATH    use a Rosemary binary you built
 ginrose-studio install-desktop  menu entries (--default: also Studio's links)
-ginrose-studio status           what is installed, where, and what is running
+ginrose-studio status           a diagnostic: what is installed, where, and what runs
 ```
 
 ## Credits
