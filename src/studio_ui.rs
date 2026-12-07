@@ -499,16 +499,7 @@ fn settings_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
     let machine = adw::PreferencesGroup::builder()
         .title("This machine")
         .build();
-    let shared = config.clone();
-    machine.add(&switch_row(
-        "NVIDIA only",
-        "Keep Vulkan on the NVIDIA driver when it is installed",
-        c.nvidia_only,
-        move |on| {
-            shared.borrow_mut().nvidia_only = on;
-            save(&shared);
-        },
-    ));
+    machine.add(&crate::ui::graphics::gpu_setting(config));
     if !flatpak {
         let shared = config.clone();
         machine.add(&switch_row(
