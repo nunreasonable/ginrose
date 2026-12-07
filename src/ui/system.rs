@@ -68,10 +68,11 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
         return group;
     }
     let sources = sources();
+    // With none yet, the one to download.
     let current = match rosemary::kind(&config.borrow()) {
-        Some("ginrose-rosemary") => Some(Source::Ginrose),
+        Some("ginrose-rosemary") | None => Some(Source::Ginrose),
         Some("official") => Some(Source::Official),
-        _ => None,
+        Some(_) => None,
     };
     let labels: Vec<&str> = sources.iter().map(|s| source_label(*s)).collect();
     let selected = sources.iter().position(|s| *s == current).unwrap_or(0);
@@ -105,37 +106,43 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
             apply_path(text);
         })
     };
-    // Custom shows the file rows; a download source, its button. Choosing a
-    // source that is already downloaded uses it.
+    // Custom shows the file rows; a download source, its button.
     let show = {
-        let (config, in_use) = (config.clone(), in_use.clone());
         let (download_row, path, butter) = (download_row.clone(), path.clone(), butter.clone());
         let sources = sources.clone();
-        Rc::new(move |index: u32| {
+        move |index: u32| {
             let source = sources[index as usize];
             download_row.set_visible(source.is_some());
             path.set_visible(source.is_none());
             if let Some(butter) = &butter {
                 butter.set_visible(source.is_none());
             }
-            if let Some(source) = source {
-                download_row.set_subtitle(match source {
-                    Source::Ginrose => "From Ginrose's latest release",
-                    Source::Official => "From microlift/rosemary's latest release",
-                });
-                let bundled = paths::bundled_rosemary();
-                let ready = bundled.is_file() && rosemary::kind_of(&bundled) == source.name();
-                if ready && !config.borrow().rosemary.is_empty() {
-                    config.borrow_mut().rosemary.clear();
-                    save(&config);
-                    describe_rosemary(&in_use, &config.borrow());
-                }
+            download_row.set_subtitle(match source {
+                Some(Source::Ginrose) => "From Ginrose's latest release",
+                Some(Source::Official) => "From microlift/rosemary's latest release",
+                None => "",
+            });
+        }
+    };
+    // Choosing a source that is already downloaded uses it.
+    let source_row = {
+        let (config, in_use, sources, show) = (
+            config.clone(),
+            in_use.clone(),
+            sources.clone(),
+            show.clone(),
+        );
+        combo_row("Source", "", &labels, selected as u32, move |i| {
+            show(i);
+            let bundled = paths::bundled_rosemary();
+            let ready = sources[i as usize]
+                .is_some_and(|s| bundled.is_file() && rosemary::kind_of(&bundled) == s.name());
+            if ready && !config.borrow().rosemary.is_empty() {
+                config.borrow_mut().rosemary.clear();
+                save(&config);
+                describe_rosemary(&in_use, &config.borrow());
             }
         })
-    };
-    let source_row = {
-        let show = show.clone();
-        combo_row("Source", "", &labels, selected as u32, move |i| show(i))
     };
     show(selected as u32);
     {
