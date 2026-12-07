@@ -1,6 +1,6 @@
 # Ginrose or Ginrose Studio, with a Rosemary on its PATH: on NixOS the
 # Rosemary binaries the setup downloads cannot run, so one has to come from
-# Nix. The flake passes Ginrose's build of Rosemary; any other works.
+# Nix. The flake passes ginrose-rosemary, Ginrose's fork; any other works.
 {
   lib,
   rustPlatform,

@@ -64,9 +64,11 @@ For COPR, choose the "make srpm" method with `packaging/rpm/Makefile`.
 
 ## NixOS
 
-The flake builds Ginrose and Ginrose Studio with Ginrose's build of Rosemary on
-their `PATH`; a Rosemary that the setup downloads cannot run on NixOS. To try
-it:
+The flake builds Ginrose and Ginrose Studio with ginrose-rosemary, Ginrose's
+fork of Rosemary
+([nunreasonable/ginrose-rosemary](https://github.com/nunreasonable/ginrose-rosemary)),
+on their `PATH`; a Rosemary that the setup downloads cannot run on NixOS. To
+try it:
 
 ```sh
 nix run github:nunreasonable/ginrose

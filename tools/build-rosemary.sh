@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build Ginrose's Rosemary as it is released, rosemary-ginrose-<arch> for this
+# Build ginrose-rosemary as it is released, rosemary-ginrose-<arch> for this
 # machine's CPU: for any x86-64-v2 one, or any aarch64 one, needing glibc 2.39
 # or newer. Run it as root in a debian:trixie container, from a checkout of
 # this repository:

@@ -59,7 +59,7 @@ jobs:
           [ "$arm_only" = false ] || cpus="[$arm]"
           [ "$(cat VERSION)" = "$version" ] \
             || { echo "::error::VERSION is $(cat VERSION), the tag $version"; exit 1; }
-          rosemary=$(sed -n 's|.*nunreasonable/rosemary?ref=refs/tags/\([^"]*\)".*|\1|p' flake.nix)
+          rosemary=$(sed -n 's|.*nunreasonable/ginrose-rosemary?ref=refs/tags/\([^"]*\)".*|\1|p' flake.nix)
           [ -n "$rosemary" ] || { echo "::error::flake.nix names no Rosemary tag"; exit 1; }
           publish=false
           if [ "$EVENT" = push ]; then
@@ -100,7 +100,7 @@ jobs:
           path: ci
       - uses: actions/checkout@v7
         with:
-          repository: nunreasonable/rosemary
+          repository: nunreasonable/ginrose-rosemary
           ref: ${{ needs.plan.outputs.rosemary }}
           path: rosemary
       - run: ci/tools/build-rosemary.sh rosemary out
@@ -209,7 +209,7 @@ jobs:
           path: src
       - uses: actions/checkout@v7
         with:
-          repository: nunreasonable/rosemary
+          repository: nunreasonable/ginrose-rosemary
           ref: ${{ needs.plan.outputs.rosemary }}
           path: rosemary
       # Built on the oldest FreeBSD release still supported, so it runs on that

@@ -3,10 +3,10 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # Ginrose's build of Rosemary, as the Flatpaks ship. Point it at
-    # github:microlift/rosemary for the upstream one.
+    # ginrose-rosemary, Ginrose's fork of Rosemary, as the Flatpaks ship.
+    # Point it at github:microlift/rosemary for the upstream one.
     rosemary = {
-      url = "github:nunreasonable/rosemary?ref=refs/tags/ginrose-26.0.7.0";
+      url = "github:nunreasonable/ginrose-rosemary?ref=refs/tags/ginrose-26.0.7.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };

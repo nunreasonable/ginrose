@@ -1,6 +1,9 @@
 //! Getting a Rosemary for a machine that has none: either the official
-//! AppImage from microlift/rosemary's latest release, or Ginrose's build of
-//! that release with a few fixes on top, as a plain binary.
+//! AppImage from microlift/rosemary's latest release, or ginrose-rosemary,
+//! Ginrose's fork (nunreasonable/ginrose-rosemary) with the fixes not in the
+//! official one yet, as a plain binary. ginrose-rosemary is released with
+//! Ginrose, as `rosemary-ginrose-<arch>`, so that older Ginrose versions
+//! still find it.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -17,7 +20,7 @@ const OFFICIAL: &str = "https://api.github.com/repos/microlift/rosemary/releases
 const GINROSE: &str = "https://api.github.com/repos/nunreasonable/ginrose/releases?per_page=50";
 /// This machine's CPU as release assets name it: `x86_64` or `aarch64`.
 const ARCH: &str = std::env::consts::ARCH;
-/// What the name of Ginrose's Rosemary for this system ends in, after the CPU.
+/// What the name of ginrose-rosemary for this system ends in, after the CPU.
 #[cfg(not(target_os = "freebsd"))]
 const SYSTEM: &str = "";
 #[cfg(target_os = "freebsd")]
@@ -146,13 +149,13 @@ fn latest_of<'a>(releases: &'a Value, prefix: &str) -> Option<&'a Value> {
 }
 
 pub fn download(source: Source, progress: roblox::Progress) -> Result<PathBuf, String> {
-    // Ginrose's build is a plain binary, not an AppImage.
+    // ginrose-rosemary is a plain binary, not an AppImage.
     let (api, wanted, what) = match source {
         Source::Official => (OFFICIAL, format!("-{ARCH}.AppImage"), "Rosemary"),
         Source::Ginrose => (
             GINROSE,
             format!("rosemary-ginrose-{ARCH}{SYSTEM}"),
-            "Ginrose's Rosemary",
+            "ginrose-rosemary",
         ),
     };
     let agent = roblox::download_agent();

@@ -1,5 +1,5 @@
 //! Where the Roblox server the player joined is, shown for a few seconds over
-//! the game. Ginrose draws it into a small picture that Ginrose's Rosemary
+//! the game. Ginrose draws it into a small picture that ginrose-rosemary
 //! slides over every frame (`ROSEMARY_OVERLAY_IMAGE`). Opt-in: the place comes
 //! from asking ipinfo.io about the server's address.
 

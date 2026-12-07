@@ -317,8 +317,8 @@ fn icds_in(dirs: &[PathBuf], driver: &str) -> Vec<PathBuf> {
     found
 }
 
-/// Make Rosemary draw with `chosen`, when it is one of `gpus`: by name for
-/// Ginrose's Rosemary, and by limiting Vulkan to that card's driver for any.
+/// Make Rosemary draw with `chosen`, when it is on this machine: by name for
+/// ginrose-rosemary, and by limiting Vulkan to that card's driver for any.
 /// NVIDIA's driver also gets a shader cache big enough for Roblox. A GPU that
 /// is not there leaves the choice to Rosemary.
 pub fn environment(chosen: &str, command: &mut Command) {

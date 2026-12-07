@@ -6,9 +6,9 @@
 #   ./install.sh --source     build from this checkout instead (needs cargo)
 #   ./install.sh --studio     Ginrose Studio instead of Ginrose (either way)
 #
-# Add --with-rosemary to also install Ginrose's build of Rosemary, the latest
-# release plus a few fixes, which needs SDL 3.4 and a recent distro. Without
-# it, the setup offers that build or the official AppImage.
+# Add --with-rosemary to also install ginrose-rosemary, Ginrose's fork of
+# Rosemary with the fixes not in the official one yet, which needs SDL 3.4 and
+# a recent distro. Without it, the setup offers that or the official AppImage.
 #
 # Nothing is written outside your home folder.
 set -eu
@@ -107,7 +107,7 @@ if [ "$with_rosemary" = 1 ]; then
     command -v curl >/dev/null || die "curl is needed to download Rosemary."
     url=$(latest "rosemary-ginrose-$arch$os")
     [ -n "$url" ] || die "No Rosemary build in the latest $name release."
-    say "Downloading Ginrose's Rosemary"
+    say "Downloading ginrose-rosemary"
     curl -fL --progress-bar "$url" -o "$DATA_DIR/rosemary/rosemary.new"
     chmod 755 "$DATA_DIR/rosemary/rosemary.new"
     mv -f "$DATA_DIR/rosemary/rosemary.new" "$DATA_DIR/rosemary/rosemary"
