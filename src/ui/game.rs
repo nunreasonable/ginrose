@@ -1,4 +1,5 @@
-//! FastFlags, per-game profiles and the asset overlay.
+//! The Game tab: FastFlags, per-game profiles and the asset overlay, each a
+//! page of its own.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,9 +14,28 @@ use super::{Shared, combo_row, save, switch_row};
 use crate::config::Profile;
 use crate::{flags, integrity, overlay, paths, roblox};
 
+pub fn page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
+    let flags = adw::PreferencesPage::new();
+    flags.add(&flags_group(config, toasts));
+    let stack = gtk::Stack::new();
+    stack.set_vexpand(true);
+    stack.add_titled(&flags, Some("flags"), "FastFlags");
+    stack.add_titled(&profiles_page(config, toasts), Some("profiles"), "Profiles");
+    stack.add_titled(&mods_page(config, toasts), Some("overlay"), "Asset overlay");
+    let switcher = gtk::StackSwitcher::builder()
+        .stack(&stack)
+        .halign(gtk::Align::Center)
+        .margin_top(12)
+        .build();
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.append(&switcher);
+    column.append(&stack);
+    column.upcast()
+}
+
 /// One row per allowlisted flag: a switch that puts it in the file, and for a
 /// number, the value it is set to.
-pub fn flags_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
+fn flags_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
         .title("FastFlags")
         .description("Only Roblox's allowlist; the client ignores anything else")
@@ -107,7 +127,7 @@ pub fn flags_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::Preferen
     group
 }
 
-pub fn profiles_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
+fn profiles_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
     let page = adw::PreferencesPage::new();
     let add_group = adw::PreferencesGroup::builder()
         .title("Per-game profiles")
@@ -180,7 +200,7 @@ pub fn profiles_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget
 }
 
 /// The asset overlay: a switch, the folder, and what the last check found.
-pub fn mods_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
+fn mods_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
     let page = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::builder()
         .title("Asset overlay")

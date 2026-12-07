@@ -820,6 +820,44 @@ fn only_missing(report: &str) -> bool {
     missing > 0
 }
 
+/// Check the installed Roblox and the prefix, as `ginrose verify` does: a
+/// line about each, and whether both are as they should be.
+pub fn verify_installed() -> (bool, Vec<String>) {
+    let mut ok = true;
+    let mut lines = Vec::new();
+    match crate::roblox::installed() {
+        Some(build) => {
+            let started = std::time::Instant::now();
+            match client(&build.app()) {
+                Ok(()) => lines.push(format!(
+                    "roblox:   {} as Roblox signed it ({:.1} s)",
+                    build.version,
+                    started.elapsed().as_secs_f64()
+                )),
+                Err(e) => {
+                    lines.push(format!("roblox:   modified: {e}"));
+                    ok = false;
+                }
+            }
+        }
+        None => lines.push("roblox:   not installed".into()),
+    }
+    match crate::config::Config::load().rosemary_path() {
+        _ if !paths::prefix().join("root").is_dir() => {
+            lines.push("prefix:   not created yet".into())
+        }
+        Some(rosemary) => match prefix(&rosemary, false) {
+            Ok(()) => lines.push("prefix:   system files match the pinned base".into()),
+            Err(e) => {
+                lines.push(format!("prefix:   {e}"));
+                ok = false;
+            }
+        },
+        None => lines.push("prefix:   no Rosemary to check it with".into()),
+    }
+    (ok, lines)
+}
+
 /// Put the prefix's system files back the way the base has them.
 pub fn repair_prefix(rosemary: &Path) -> Check {
     let (ok, text) = rosemary_output(rosemary, &["repair"])?;

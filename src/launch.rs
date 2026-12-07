@@ -84,9 +84,9 @@ pub fn end_helpers(launched: &str) {
     stop_while(&|| is_newest_launch(launched));
 }
 
-/// Ginrose Studio's repair: close Studio, download it again and put the
-/// prefix's system files back. Nothing is checked afterwards; it is the
-/// user's to change again.
+/// Close Roblox, download it again and put the prefix's system files back.
+/// Ginrose checks them afterwards (`integrity::verify_installed`); Ginrose
+/// Studio does not, as they are the user's to change again.
 pub fn repair(progress: roblox::Progress) -> Result<roblox::Build, String> {
     stop_running();
     let build = roblox::reinstall(progress)?;
@@ -161,7 +161,7 @@ pub fn prepare(
             warnings.push(machine::Warning {
                 title: "Overlay files left out".into(),
                 detail: format!(
-                    "{refused} file(s) in asset_overlay were refused; the Mods tab or `ginrose overlay check` says why"
+                    "{refused} file(s) in asset_overlay were refused; Game, Asset overlay or `ginrose overlay check` says why"
                 ),
             });
         }

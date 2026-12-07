@@ -90,34 +90,9 @@ fn cli_launch(uri: Option<String>) -> ExitCode {
 }
 
 fn cli_verify() -> ExitCode {
-    let mut ok = true;
-    match roblox::installed() {
-        Some(build) => {
-            let started = std::time::Instant::now();
-            match integrity::client(&build.app()) {
-                Ok(()) => println!(
-                    "roblox:   {} as Roblox signed it ({:.1} s)",
-                    build.version,
-                    started.elapsed().as_secs_f64()
-                ),
-                Err(e) => {
-                    println!("roblox:   modified: {e}");
-                    ok = false;
-                }
-            }
-        }
-        None => println!("roblox:   not installed"),
-    }
-    match config::Config::load().rosemary_path() {
-        _ if !paths::prefix().join("root").is_dir() => println!("prefix:   not created yet"),
-        Some(rosemary) => match integrity::prefix(&rosemary, false) {
-            Ok(()) => println!("prefix:   system files match the pinned base"),
-            Err(e) => {
-                println!("prefix:   {e}");
-                ok = false;
-            }
-        },
-        None => println!("prefix:   no Rosemary to check it with"),
+    let (ok, lines) = integrity::verify_installed();
+    for line in lines {
+        println!("{line}");
     }
     if ok {
         ExitCode::SUCCESS
@@ -127,32 +102,21 @@ fn cli_verify() -> ExitCode {
 }
 
 fn cli_repair() -> ExitCode {
-    if flavor::is_studio() {
-        return match launch::repair(&print_progress) {
-            Ok(build) => {
-                eprintln!("\nRoblox Studio {} is installed again", build.version);
-                ExitCode::SUCCESS
-            }
-            Err(e) => {
-                eprintln!("\nginrose-studio: {e}");
-                ExitCode::FAILURE
-            }
-        };
+    match launch::repair(&print_progress) {
+        Ok(build) => eprintln!(
+            "\n{} {} is installed again",
+            flavor::current().client(),
+            build.version
+        ),
+        Err(e) => {
+            eprintln!("\n{}: {e}", command());
+            return ExitCode::FAILURE;
+        }
     }
-    launch::stop_running();
-    if let Err(e) = roblox::reinstall(&print_progress) {
-        eprintln!("\nginrose: {e}");
-        return ExitCode::FAILURE;
+    match flavor::is_studio() {
+        true => ExitCode::SUCCESS,
+        false => cli_verify(),
     }
-    eprintln!();
-    if let Some(rosemary) = config::Config::load().rosemary_path()
-        && paths::prefix().join("root").is_dir()
-        && let Err(e) = integrity::repair_prefix(&rosemary)
-    {
-        eprintln!("ginrose: could not repair the prefix: {e}");
-        return ExitCode::FAILURE;
-    }
-    cli_verify()
 }
 
 fn cli_rosemary(source: Option<&String>) -> ExitCode {
@@ -166,6 +130,7 @@ fn cli_rosemary(source: Option<&String>) -> ExitCode {
         .and_then(|_| std::fs::copy(source, &tmp))
         .and_then(|_| std::fs::rename(&tmp, &target))
         .and_then(|_| {
+            crate::rosemary::set_source("custom");
             let mut config = config::Config::load();
             config.rosemary.clear();
             config.save()
@@ -206,7 +171,7 @@ fn cli_overlay() -> ExitCode {
         println!("refused:  {path}: {reason}");
     }
     if !config::Config::load().overlay_enabled {
-        println!("note:     the overlay is off; turn it on in the Mods tab");
+        println!("note:     the overlay is off; turn it on in Game, Asset overlay");
     }
     if manifest.refused.is_empty() {
         ExitCode::SUCCESS

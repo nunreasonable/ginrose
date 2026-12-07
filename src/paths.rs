@@ -83,6 +83,11 @@ pub fn logs_dir() -> PathBuf {
     logs_dir_for(flavor::current())
 }
 
+/// The user's choice of program for each kind of file and link.
+pub fn mimeapps_list() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config").join("mimeapps.list")
+}
+
 pub fn applications_dir() -> PathBuf {
     xdg("XDG_DATA_HOME", ".local/share").join("applications")
 }

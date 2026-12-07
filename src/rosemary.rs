@@ -3,9 +3,12 @@
 //! that release with a few fixes on top, as a plain binary.
 
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use serde_json::Value;
 
+use crate::config::Config;
 use crate::{flavor, paths, roblox};
 
 const OFFICIAL: &str = "https://api.github.com/repos/microlift/rosemary/releases/latest";
@@ -25,10 +28,101 @@ const SYSTEM_NAME: &str = "";
 #[cfg(target_os = "freebsd")]
 const SYSTEM_NAME: &str = " FreeBSD";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum Source {
     Official,
     Ginrose,
+}
+
+impl Source {
+    /// The name the launcher shows, and the download writes beside the
+    /// binary.
+    pub fn name(self) -> &'static str {
+        match self {
+            Source::Official => "official",
+            Source::Ginrose => "ginrose-rosemary",
+        }
+    }
+}
+
+/// Which Rosemary the one in Ginrose's folder is, written beside it.
+fn source_file() -> PathBuf {
+    paths::bundled_rosemary().with_file_name("source")
+}
+
+/// Write which Rosemary was put in Ginrose's folder: a [`Source`] name, or
+/// "custom".
+pub fn set_source(name: &str) {
+    let _ = std::fs::write(source_file(), name);
+}
+
+/// Which Rosemary `path` is: "ginrose-rosemary", "official" or "custom". A
+/// download says which it got; before Ginrose 26.1 none did, and then an
+/// AppImage is the official one.
+pub fn kind_of(path: &Path) -> &'static str {
+    if path == Path::new(paths::FLATPAK_ROSEMARY) {
+        return Source::Ginrose.name();
+    }
+    if path != paths::bundled_rosemary() {
+        return "custom";
+    }
+    match std::fs::read_to_string(source_file()) {
+        Ok(name) if name.trim() == Source::Ginrose.name() => Source::Ginrose.name(),
+        Ok(name) if name.trim() == Source::Official.name() => Source::Official.name(),
+        Ok(_) => "custom",
+        Err(_) if is_appimage(path) => Source::Official.name(),
+        Err(_) => "custom",
+    }
+}
+
+/// Which Rosemary `config` runs Roblox with; none when there is none.
+pub fn kind(config: &Config) -> Option<&'static str> {
+    config.rosemary_path().map(|path| kind_of(&path))
+}
+
+/// A type 2 AppImage has `AI` and 2 after the ELF header's first eight bytes.
+fn is_appimage(path: &Path) -> bool {
+    let mut head = [0u8; 11];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut head))
+        .is_ok_and(|()| &head[8..] == b"AI\x02")
+}
+
+/// What `rosemary --version` says, on one line: "rosemary 0.5.0 (18586f03)".
+/// An AppImage takes a moment to start, so this is for a thread; one that
+/// does not answer in ten seconds is stopped.
+pub fn version(path: &Path) -> Option<String> {
+    let mut child = std::process::Command::new(path)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while child.try_wait().ok()?.is_none() {
+        if std::time::Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let mut text = String::new();
+    child.stdout.take()?.read_to_string(&mut text).ok()?;
+    version_line(&text)
+}
+
+fn version_line(text: &str) -> Option<String> {
+    let first = text.lines().next()?.trim();
+    let commit = text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("commit:"))
+        .map(str::trim);
+    match commit {
+        Some(commit) if !first.is_empty() => Some(format!("{first} ({commit})")),
+        _ => (!first.is_empty()).then(|| first.to_string()),
+    }
 }
 
 /// The tags this launcher's releases have: vAA.X.Y.Z for Ginrose,
@@ -51,7 +145,7 @@ fn latest_of<'a>(releases: &'a Value, prefix: &str) -> Option<&'a Value> {
     })
 }
 
-pub fn download(source: Source, progress: roblox::Progress) -> Result<std::path::PathBuf, String> {
+pub fn download(source: Source, progress: roblox::Progress) -> Result<PathBuf, String> {
     // Ginrose's build is a plain binary, not an AppImage.
     let (api, wanted, what) = match source {
         Source::Official => (OFFICIAL, format!("-{ARCH}.AppImage"), "Rosemary"),
@@ -124,6 +218,7 @@ pub fn download(source: Source, progress: roblox::Progress) -> Result<std::path:
     std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o755))
         .map_err(|e| e.to_string())?;
     std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
+    set_source(source.name());
     Ok(target)
 }
 
@@ -144,5 +239,19 @@ mod tests {
         assert_eq!(tag("v"), Some("v26.0.5.1"));
         assert_eq!(tag("studio-v"), Some("studio-v26.0.6.0"));
         assert_eq!(latest_of(&serde_json::json!([]), "v"), None);
+    }
+
+    #[test]
+    fn the_version_fits_on_one_line() {
+        let text = "rosemary 0.5.0\ncommit: 18586f03\nbuilt:  2026-12-07\n";
+        assert_eq!(
+            version_line(text).as_deref(),
+            Some("rosemary 0.5.0 (18586f03)")
+        );
+        assert_eq!(
+            version_line("rosemary 0.4.2\n").as_deref(),
+            Some("rosemary 0.4.2")
+        );
+        assert_eq!(version_line(""), None);
     }
 }

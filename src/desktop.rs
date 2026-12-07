@@ -201,6 +201,42 @@ pub fn uninstall() {
     }
 }
 
+/// Stop opening this app's links: take its entry out of the user's choices
+/// for them, so the program the system has for them, if any, opens them.
+pub fn release_links() -> Result<(), String> {
+    let flavor = flavor::current();
+    let path = paths::mimeapps_list();
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(());
+    };
+    let entry = format!("{}.desktop", flavor.client_id());
+    let text = without(&text, &entry, flavor.schemes());
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// `mimeapps.list`'s text without `entry` for `schemes`. A line left with no
+/// program goes too.
+fn without(text: &str, entry: &str, schemes: &[&str]) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let kept = match line.split_once('=') {
+            Some((key, programs)) if schemes.contains(&key.trim()) => {
+                let rest: Vec<&str> = programs
+                    .split(';')
+                    .filter(|p| !p.is_empty() && p.trim() != entry)
+                    .collect();
+                (!rest.is_empty()).then(|| format!("{key}={};", rest.join(";")))
+            }
+            _ => Some(line.to_string()),
+        };
+        if let Some(line) = kept {
+            out.push_str(&line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 /// Whether this app opens its links now.
 pub fn is_default() -> bool {
     let flavor = flavor::current();
@@ -237,6 +273,16 @@ mod tests {
         assert_eq!(
             window.1,
             "[Desktop Entry]\nType=Application\nName=Roblox\nExec=/bin/ginrose launch\nIcon=me.daeese.apps.ginrose\nStartupWMClass=com.roblox.RobloxPlayer\nNoDisplay=true\n"
+        );
+    }
+
+    #[test]
+    fn letting_go_of_the_links_keeps_everything_else() {
+        let text = "[Default Applications]\nx-scheme-handler/roblox-player=me.daeese.apps.ginrose.player.desktop\nx-scheme-handler/roblox=other.desktop;me.daeese.apps.ginrose.player.desktop;\ntext/html=firefox.desktop\n\n[Added Associations]\nx-scheme-handler/roblox-player=me.daeese.apps.ginrose.player.desktop;\n";
+        let schemes = Flavor::Player.schemes();
+        assert_eq!(
+            without(text, "me.daeese.apps.ginrose.player.desktop", schemes),
+            "[Default Applications]\nx-scheme-handler/roblox=other.desktop;\ntext/html=firefox.desktop\n\n[Added Associations]\n"
         );
     }
 

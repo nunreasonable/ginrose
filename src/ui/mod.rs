@@ -11,8 +11,10 @@ use crate::config::Config;
 use crate::{butter, desktop, flavor, launch, presence, studio};
 
 mod game;
+pub mod graphics;
+mod integrations;
 mod play;
-mod settings;
+mod system;
 
 pub type Shared = Rc<RefCell<Config>>;
 
@@ -243,38 +245,72 @@ fn launch_window(app: &adw::Application, uri: String, quiet: bool) {
     });
 }
 
+/// Run `work` on a thread and hand its result to `done` on the main loop.
+pub fn on_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+    done: impl FnOnce(T) + 'static,
+) {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    let done = RefCell::new(Some(done));
+    glib::timeout_add_local(Duration::from_millis(100), move || match rx.try_recv() {
+        Ok(result) => {
+            if let Some(done) = done.borrow_mut().take() {
+                done(result);
+            }
+            glib::ControlFlow::Break
+        }
+        Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+        Err(_) => glib::ControlFlow::Break,
+    });
+}
+
 pub fn save(config: &Shared) {
     let _ = config.borrow().save();
 }
 
-fn main_window(app: &adw::Application) {
+/// The launcher, with a tab for each subject.
+pub fn main_window(app: &adw::Application) {
     let config: Shared = Rc::new(RefCell::new(Config::load()));
     let toasts = adw::ToastOverlay::new();
     let stack = adw::ViewStack::new();
-    stack.add_titled_with_icon(
-        &play::page(&config, &toasts, app),
-        Some("play"),
-        "Play",
-        "media-playback-start-symbolic",
-    );
-    stack.add_titled_with_icon(
-        &settings::page(&config, &toasts),
-        Some("settings"),
-        "Settings",
-        "emblem-system-symbolic",
-    );
-    stack.add_titled_with_icon(
-        &game::profiles_page(&config, &toasts),
-        Some("profiles"),
-        "Profiles",
-        "view-list-symbolic",
-    );
-    stack.add_titled_with_icon(
-        &game::mods_page(&config, &toasts),
-        Some("mods"),
-        "Mods",
-        "applications-graphics-symbolic",
-    );
+    let tabs: [(gtk::Widget, &str, &str, &str); 5] = [
+        (
+            play::page(&config, &toasts, app),
+            "play",
+            "Play",
+            "media-playback-start-symbolic",
+        ),
+        (
+            graphics::page(&config),
+            "graphics",
+            "Graphics",
+            "video-display-symbolic",
+        ),
+        (
+            game::page(&config, &toasts),
+            "game",
+            "Game",
+            "input-gaming-symbolic",
+        ),
+        (
+            integrations::page(&config, &toasts),
+            "integrations",
+            "Integrations",
+            "network-workgroup-symbolic",
+        ),
+        (
+            system::page(&config, &toasts, app),
+            "system",
+            "System",
+            "emblem-system-symbolic",
+        ),
+    ];
+    for (page, name, title, icon) in &tabs {
+        stack.add_titled_with_icon(page, Some(name), title, icon);
+    }
     let switcher = adw::ViewSwitcher::builder()
         .stack(&stack)
         .policy(adw::ViewSwitcherPolicy::Wide)
@@ -288,11 +324,106 @@ fn main_window(app: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Ginrose")
-        .default_width(720)
-        .default_height(640)
+        .default_width(760)
+        .default_height(680)
         .content(&view)
         .build();
     window.present();
+}
+
+/// The switches' titles and subtitles, in the order of
+/// [`crate::config::SWITCHES`]; the setup shows them too.
+pub const SWITCH_TEXT: [(&str, &str); 5] = [
+    (
+        "Wait longer before sleeping (recommended)",
+        "More frames in games that run far above the refresh rate, for a little more CPU. ginrose-rosemary built after December 3, 2026 only",
+    ),
+    (
+        "Control-click is a left click",
+        "For games where Control crouches. Otherwise a left click made while holding Control is a right click, as on a Mac",
+    ),
+    (
+        "Keep the pointer in the window",
+        "The pointer cannot leave the window that has focus",
+    ),
+    (
+        "Desktop's title bar",
+        "The desktop draws the window's title bar, instead of Rosemary's Mac-style one",
+    ),
+    (
+        "Translate Metal on its own thread (experimental)",
+        "ginrose-rosemary only. Takes the work off the game's thread but costs more for each draw, so most games run slower: compare before keeping it",
+    ),
+];
+
+/// The switch for one of [`crate::config::SWITCHES`].
+pub fn rosemary_switch(config: &Shared, index: usize) -> adw::SwitchRow {
+    let (title, subtitle) = SWITCH_TEXT[index];
+    let active = config.borrow().switches()[index];
+    let config = config.clone();
+    switch_row(title, subtitle, active, move |on| {
+        *config.borrow_mut().switches_mut()[index] = on;
+        save(&config);
+    })
+}
+
+/// A preferences group with a title.
+pub fn group(title: &str, description: &str) -> adw::PreferencesGroup {
+    adw::PreferencesGroup::builder()
+        .title(title)
+        .description(description)
+        .build()
+}
+
+/// An action row with one button at its end.
+pub fn button_row(title: &str, subtitle: &str, label: &str) -> (adw::ActionRow, gtk::Button) {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle(subtitle)
+        .build();
+    let button = gtk::Button::with_label(label);
+    button.set_valign(gtk::Align::Center);
+    row.add_suffix(&button);
+    (row, button)
+}
+
+/// A progress bar with a line of text under it, both hidden until used.
+pub fn progress_area() -> (gtk::Box, gtk::ProgressBar, gtk::Label) {
+    let bar = gtk::ProgressBar::new();
+    bar.set_visible(false);
+    let line = gtk::Label::new(None);
+    line.add_css_class("dim-label");
+    line.set_wrap(true);
+    line.set_selectable(true);
+    let area = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    area.set_margin_top(6);
+    area.append(&bar);
+    area.append(&line);
+    (area, bar, line)
+}
+
+/// Open a file or folder with the desktop's program for it. `ask` lets the
+/// user pick the program: a `.json` often opens in a browser by default.
+pub fn open_path(
+    widget: &impl IsA<gtk::Widget>,
+    toasts: &adw::ToastOverlay,
+    path: std::path::PathBuf,
+    ask: bool,
+) {
+    let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&path)));
+    launcher.set_always_ask(ask);
+    let toasts = toasts.clone();
+    launcher.launch(
+        widget.root().and_downcast::<gtk::Window>().as_ref(),
+        None::<&gio::Cancellable>,
+        move |result| {
+            if let Err(e) = result
+                && !e.matches(gtk::DialogError::Dismissed)
+            {
+                toasts.add_toast(adw::Toast::new(&path.display().to_string()));
+            }
+        },
+    );
 }
 
 pub fn switch_row(
