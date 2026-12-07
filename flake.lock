@@ -46,17 +46,17 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1796375836,
-        "narHash": "sha256-37zw0aO8cWn/7nsPvnLSmImCZiFBsYpFa5F9AaRX7AI=",
+        "lastModified": 1796656706,
+        "narHash": "sha256-EsgQrYIyVL5irmcBwDvkrP9386luN+kG40p5pGeD6OM=",
         "owner": "nunreasonable",
-        "repo": "rosemary",
-        "rev": "18586f03760e0fa0d5b5729cd8e5c5b10220f3aa",
+        "repo": "ginrose-rosemary",
+        "rev": "3f6f66734c7a4f59a43fc739d6e7b57e5fd3153b",
         "type": "github"
       },
       "original": {
         "owner": "nunreasonable",
-        "ref": "refs/tags/ginrose-26.0.7.0",
-        "repo": "rosemary",
+        "ref": "refs/tags/ginrose-26.1.0.0",
+        "repo": "ginrose-rosemary",
         "type": "github"
       }
     },
