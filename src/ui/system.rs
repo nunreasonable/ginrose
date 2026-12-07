@@ -14,12 +14,14 @@ use crate::setup::in_background;
 use crate::{integrity, launch, paths, roblox};
 
 /// Where Rosemary comes from, as the source row lists it on this system. The
-/// official one is released only as a Linux AppImage; ginrose-rosemary also
-/// for FreeBSD; neither runs on OpenBSD yet.
+/// official one is released only as a Linux AppImage; ginrose-rosemary and its
+/// dev build also for FreeBSD, where the dev build says so when it has none;
+/// none runs on OpenBSD yet.
 fn sources() -> Vec<Option<Source>> {
     let mut sources = Vec::new();
     if !cfg!(target_os = "openbsd") {
         sources.push(Some(Source::Ginrose));
+        sources.push(Some(Source::Dev));
     }
     if cfg!(target_os = "linux") {
         sources.push(Some(Source::Official));
@@ -31,6 +33,7 @@ fn sources() -> Vec<Option<Source>> {
 fn source_label(source: Option<Source>) -> &'static str {
     match source {
         Some(Source::Ginrose) => "ginrose-rosemary (recommended)",
+        Some(Source::Dev) => "ginrose-rosemary dev",
         Some(Source::Official) => "Official",
         None => "Custom file",
     }
@@ -71,6 +74,7 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
     // With none yet, the one to download.
     let current = match rosemary::kind(&config.borrow()) {
         Some("ginrose-rosemary") | None => Some(Source::Ginrose),
+        Some("ginrose-rosemary dev") => Some(Source::Dev),
         Some("official") => Some(Source::Official),
         Some(_) => None,
     };
@@ -119,6 +123,9 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
             }
             download_row.set_subtitle(match source {
                 Some(Source::Ginrose) => "From Ginrose's latest release",
+                Some(Source::Dev) => {
+                    "Follows the dev_production branch: newer fixes, and it may break. Press Download to update it. To go back, pick ginrose-rosemary"
+                }
                 Some(Source::Official) => "From microlift/rosemary's latest release",
                 None => "",
             });
@@ -136,7 +143,7 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
             show(i);
             let bundled = paths::bundled_rosemary();
             let ready = sources[i as usize]
-                .is_some_and(|s| bundled.is_file() && rosemary::kind_of(&bundled) == s.name());
+                .is_some_and(|s| bundled.is_file() && rosemary::kind_of(&bundled) == s.label());
             if ready && !config.borrow().rosemary.is_empty() {
                 config.borrow_mut().rosemary.clear();
                 save(&config);
@@ -161,10 +168,14 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
                 move |result| {
                     button.set_sensitive(true);
                     match result {
-                        Ok(_) => {
+                        Ok((_, current)) => {
                             config.borrow_mut().rosemary.clear();
                             save(&config);
-                            line_done.set_text("Rosemary is ready");
+                            line_done.set_text(if current {
+                                "Already current"
+                            } else {
+                                "Rosemary is ready"
+                            });
                         }
                         Err(e) => line_done.set_text(&e),
                     }

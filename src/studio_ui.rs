@@ -382,7 +382,7 @@ fn settings_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
                             b.set_sensitive(true);
                         }
                         row_done.set_subtitle(&match result {
-                            Ok(path) => format!("Ready at {}", path.display()),
+                            Ok((path, _)) => format!("Ready at {}", path.display()),
                             Err(e) => e,
                         });
                     },
