@@ -369,6 +369,10 @@ pub const SWITCH_TEXT: [(&str, &str); crate::config::SWITCHES.len()] = [
         "Faster shader math",
         "Trades a little floating point precision in shaders for speed; most games look the same. Turn it off before reporting a drawing bug",
     ),
+    (
+        "Symbol keys follow the keyboard layout",
+        "The key that types / opens the chat, as ABNT2's beside Right Shift. Off, keys go by their place, as on a Mac: on ABNT2 that is ;. ginrose-rosemary built after December 9, 2026 only",
+    ),
 ];
 
 /// The switch for one of [`crate::config::SWITCHES`].

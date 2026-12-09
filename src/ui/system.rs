@@ -348,7 +348,7 @@ fn input_group(config: &Shared) -> adw::PreferencesGroup {
     ));
     // In Studio Control-click adds to a selection, as Command-click on a Mac.
     let first = if studio { 2 } else { 1 };
-    for index in first..4 {
+    for index in (first..4).chain([7]) {
         group.add(&rosemary_switch(config, index));
     }
     group
