@@ -75,6 +75,7 @@ pub fn main_window(app: &adw::Application) {
         .content(&view)
         .build();
     window.set_widget_name(MAIN);
+    window.add_css_class(crate::ui::theme::MAIN);
     window.present();
 }
 
@@ -317,7 +318,7 @@ fn studio_page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Applicati
             },
         );
     });
-    status.upcast()
+    crate::ui::theme::with_background(&status)
 }
 
 /// A group of `name = value` rows, each with a button that removes it, kept

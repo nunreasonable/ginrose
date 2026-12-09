@@ -15,6 +15,7 @@ pub mod graphics;
 pub mod integrations;
 mod play;
 pub mod system;
+pub mod theme;
 
 pub type Shared = Rc<RefCell<Config>>;
 
@@ -103,7 +104,10 @@ pub fn run(launch_uri: Option<String>, force_setup: bool) -> ExitCode {
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     let uri = Rc::new(launch_uri);
-    app.connect_startup(|_| gtk::Window::set_default_icon_name(desktop::app_id()));
+    app.connect_startup(|_| {
+        gtk::Window::set_default_icon_name(desktop::app_id());
+        theme::load();
+    });
     app.connect_activate(move |app| match uri.as_ref() {
         Some(uri) => launch_window(app, uri.clone(), false),
         None if force_setup || !Config::load().setup_done => {
@@ -127,7 +131,10 @@ pub fn run_studio(args: Vec<String>) -> ExitCode {
         .application_id(desktop::app_id())
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
-    app.connect_startup(|_| gtk::Window::set_default_icon_name(desktop::app_id()));
+    app.connect_startup(|_| {
+        gtk::Window::set_default_icon_name(desktop::app_id());
+        theme::load();
+    });
     app.connect_command_line(|app, line| {
         let args: Vec<String> = line
             .arguments()
@@ -327,6 +334,7 @@ pub fn main_window(app: &adw::Application) {
         .default_height(680)
         .content(&view)
         .build();
+    window.add_css_class(theme::MAIN);
     window.present();
 }
 

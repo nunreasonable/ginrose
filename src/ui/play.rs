@@ -188,5 +188,5 @@ pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application)
             },
         );
     });
-    status.upcast()
+    super::theme::with_background(&status)
 }
