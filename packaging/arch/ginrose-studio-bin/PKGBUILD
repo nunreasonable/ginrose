@@ -2,7 +2,7 @@
 
 # The official build from the releases, the same binary the Flatpak runs.
 pkgname=ginrose-studio-bin
-pkgver=26.1.0.0
+pkgver=26.1.1.0
 pkgrel=1
 pkgdesc="Roblox Studio launcher for Linux, built around Rosemary (official build)"
 arch=(x86_64)
