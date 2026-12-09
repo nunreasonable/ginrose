@@ -15,6 +15,9 @@ use crate::config::Config;
 use crate::{desktop, flavor, integrity, paths, roblox, rosemary};
 
 const LOGO: &[u8] = include_bytes!("../assets/icons/256.png");
+/// The logo with snow and a hat, for the launcher in December; the app icon
+/// stays the same.
+const DECEMBER_LOGO: &[u8] = include_bytes!("../assets/ginrose-december.png");
 const STUDIO_LOGO: &[u8] = include_bytes!("../assets/studio-icons/256.png");
 const STUDIO_WORDMARK: &[u8] = include_bytes!("../assets/ginrose-studio-wordmark.png");
 
@@ -26,6 +29,7 @@ fn image(bytes: &'static [u8]) -> gtk::Image {
 pub fn logo(size: i32) -> gtk::Image {
     let image = image(match flavor::is_studio() {
         true => STUDIO_LOGO,
+        false if crate::ui::theme::december() => DECEMBER_LOGO,
         false => LOGO,
     });
     image.set_pixel_size(size);

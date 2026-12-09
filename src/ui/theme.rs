@@ -1,6 +1,7 @@
 //! The launchers' own colors: briars and roses in two tones behind the first
 //! tab, and the window's grounds, cards and accent to match. Rose for
-//! Ginrose, azure for Ginrose Studio.
+//! Ginrose, azure for Ginrose Studio. In December Ginrose has snow on its
+//! briars and on its logo.
 
 use adw::prelude::*;
 
@@ -33,6 +34,20 @@ const STUDIO: Theme = Theme {
     accent: "#2A74D8",
     accent_text: "#6FB4FF",
 };
+
+const DECEMBER_BACKGROUND: &[u8] = include_bytes!("../../assets/play-background-december.jpg");
+
+/// Ginrose's winter look, on in December; Ginrose Studio keeps its own.
+pub fn december() -> bool {
+    !flavor::is_studio() && gtk::glib::DateTime::now_local().is_ok_and(|now| now.month() == 12)
+}
+
+fn background() -> &'static [u8] {
+    match december() {
+        true => DECEMBER_BACKGROUND,
+        false => theme().background,
+    }
+}
 
 fn theme() -> &'static Theme {
     match flavor::is_studio() {
@@ -86,7 +101,7 @@ pub fn load() {
 /// The page over the background picture, which covers it at any window size.
 pub fn with_background(page: &impl IsA<gtk::Widget>) -> gtk::Widget {
     let overlay = gtk::Overlay::new();
-    let bytes = gtk::glib::Bytes::from_static(theme().background);
+    let bytes = gtk::glib::Bytes::from_static(background());
     if let Ok(texture) = gtk::gdk::Texture::from_bytes(&bytes) {
         let picture = gtk::Picture::for_paintable(&texture);
         picture.set_content_fit(gtk::ContentFit::Cover);
@@ -104,8 +119,8 @@ mod tests {
 
     #[test]
     fn each_flavor_has_a_background_gtk_can_read() {
-        for theme in [&GINROSE, &STUDIO] {
-            assert!(theme.background.starts_with(&[0xFF, 0xD8, 0xFF]));
+        for background in [GINROSE.background, STUDIO.background, DECEMBER_BACKGROUND] {
+            assert!(background.starts_with(&[0xFF, 0xD8, 0xFF]));
         }
     }
 }
