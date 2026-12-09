@@ -235,7 +235,7 @@ LICENSE+="
 	ISC MIT Unicode-3.0 ZLIB
 "
 SLOT="0"
-KEYWORDS="~amd64"
+KEYWORDS="~amd64 ~arm64"
 IUSE="+player studio"
 REQUIRED_USE="|| ( player studio )"
 
@@ -275,7 +275,7 @@ src_install() {
 
 pkg_postinst() {
 	xdg_pkg_postinst
-	optfeature "a Rosemary from Portage instead of one the setup downloads" app-emulation/rosemary
+	optfeature "a Rosemary from Portage instead of one the setup downloads" app-emulation/ginrose-rosemary app-emulation/rosemary
 	elog "Ginrose uses a rosemary on PATH, or downloads one in its setup: Ginrose's"
 	elog "build needs >=media-libs/libsdl3-3.4.0 and media-libs/openal, and Ginrose"
 	elog "Studio's login needs net-libs/webkit-gtk:6."
