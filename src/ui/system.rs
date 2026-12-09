@@ -1,4 +1,5 @@
-//! The System tab: Rosemary, Roblox, input, this machine and help.
+//! The System tab: Rosemary, Roblox, input, this machine and help. Ginrose
+//! Studio's has its links and folders too.
 
 use std::rc::Rc;
 
@@ -11,14 +12,17 @@ use super::{
 use crate::config::Config;
 use crate::rosemary::{self, Source};
 use crate::setup::in_background;
-use crate::{integrity, launch, paths, roblox};
+use crate::{flavor, integrity, launch, paths, roblox};
 
 /// Where Rosemary comes from, as the source row lists it on this system. The
 /// official one is released only as a Linux AppImage; ginrose-rosemary and its
 /// dev build also for FreeBSD, where the dev build says so when it has none;
-/// none runs on OpenBSD yet.
+/// none runs on OpenBSD yet. Inside Studio's Flatpak only a file of the user's.
 fn sources() -> Vec<Option<Source>> {
     let mut sources = Vec::new();
+    if paths::in_flatpak() {
+        return vec![None];
+    }
     if !cfg!(target_os = "openbsd") {
         sources.push(Some(Source::Ginrose));
         sources.push(Some(Source::Dev));
@@ -65,8 +69,9 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
         .subtitle_selectable(true)
         .build();
     describe_rosemary(&in_use, &config.borrow());
-    // Ginrose's Flatpak only runs the Rosemary it comes with.
-    if paths::in_flatpak() {
+    // Ginrose's Flatpak only runs the Rosemary it comes with; Studio's runs
+    // any the user gives it.
+    if paths::in_flatpak() && !flavor::is_studio() {
         group.add(&in_use);
         return group;
     }
@@ -103,6 +108,32 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
         let apply_path = apply_path.clone();
         path.connect_apply(move |row| apply_path(row.text().trim().to_string()));
     }
+    let choose = gtk::Button::from_icon_name("document-open-symbolic");
+    choose.set_valign(gtk::Align::Center);
+    choose.add_css_class("flat");
+    choose.set_tooltip_text(Some("Choose a Rosemary binary"));
+    {
+        let (path, apply_path) = (path.clone(), apply_path.clone());
+        choose.connect_clicked(move |button| {
+            let dialog = gtk::FileDialog::builder().title("Choose Rosemary").build();
+            let window = button.root().and_downcast::<gtk::Window>();
+            let (path, apply_path) = (path.clone(), apply_path.clone());
+            dialog.open(
+                window.as_ref(),
+                None::<&gtk::gio::Cancellable>,
+                move |result| {
+                    if let Ok(file) = result
+                        && let Some(chosen) = file.path()
+                    {
+                        let text = chosen.to_string_lossy().into_owned();
+                        path.set_text(&text);
+                        apply_path(text);
+                    }
+                },
+            );
+        });
+    }
+    path.add_suffix(&choose);
     let butter = {
         let (path, apply_path) = (path.clone(), apply_path.clone());
         butter_row(&config.borrow().rosemary, move |text| {
@@ -152,6 +183,7 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
         })
     };
     show(selected as u32);
+    source_row.set_visible(sources.len() > 1);
     {
         let (config, in_use, source_row) = (config.clone(), in_use.clone(), source_row.clone());
         download.connect_clicked(move |button| {
@@ -200,11 +232,15 @@ fn roblox_version() -> String {
 }
 
 fn roblox_group(config: &Shared) -> adw::PreferencesGroup {
-    let group = group("Roblox", "");
+    let client = flavor::current().client();
+    let group = group(client, "");
     let shared = config.clone();
     group.add(&switch_row(
         "Update automatically",
-        "Check before every launch",
+        match flavor::is_studio() {
+            true => "Check before opening it, unless one is already running",
+            false => "Check before every launch",
+        },
         config.borrow().auto_update,
         move |on| {
             shared.borrow_mut().auto_update = on;
@@ -221,12 +257,12 @@ fn roblox_group(config: &Shared) -> adw::PreferencesGroup {
         installed.add_suffix(&button);
         button
     });
-    buttons[1].set_tooltip_text(Some(
-        "Check that Roblox and the prefix are exactly as signed",
-    ));
-    buttons[2].set_tooltip_text(Some(
-        "Close Roblox, download it again and put the prefix's system files back",
-    ));
+    buttons[1].set_tooltip_text(Some(&format!(
+        "Check that {client} and the prefix are exactly as signed"
+    )));
+    buttons[2].set_tooltip_text(Some(&format!(
+        "Close {client}, download it again and put the prefix's system files back. Your files and settings are kept"
+    )));
     group.add(&installed);
     let (area, bar, line) = progress_area();
     group.add(&area);
@@ -234,10 +270,17 @@ fn roblox_group(config: &Shared) -> adw::PreferencesGroup {
     let work: [Work; 3] = [
         |progress| {
             let build = roblox::ensure(true, progress)?;
-            Ok(format!("Roblox {} is installed", build.version))
+            Ok(format!(
+                "{} {} is installed",
+                flavor::current().client(),
+                build.version
+            ))
         },
         |progress| {
-            progress("Checking Roblox and the prefix", None);
+            progress(
+                &format!("Checking {} and the prefix", flavor::current().client()),
+                None,
+            );
             verified()
         },
         |progress| {
@@ -282,17 +325,30 @@ fn verified() -> Result<String, String> {
 
 fn input_group(config: &Shared) -> adw::PreferencesGroup {
     let group = group("Input and window", "");
+    let studio = flavor::is_studio();
     let shared = config.clone();
+    let (title, subtitle) = match studio {
+        true => (
+            "Control as Command",
+            "Ctrl does what Command does on a Mac, as in Studio on Windows",
+        ),
+        false => (
+            "Control for copy and paste",
+            "Ctrl+A/C/V/X/Z act as Command, as the Mac client expects",
+        ),
+    };
     group.add(&switch_row(
-        "Control for copy and paste",
-        "Ctrl+A/C/V/X/Z act as Command, as the Mac client expects",
+        title,
+        subtitle,
         config.borrow().control_edit_keys,
         move |on| {
             shared.borrow_mut().control_edit_keys = on;
             save(&shared);
         },
     ));
-    for index in 1..4 {
+    // In Studio Control-click adds to a selection, as Command-click on a Mac.
+    let first = if studio { 2 } else { 1 };
+    for index in first..4 {
         group.add(&rosemary_switch(config, index));
     }
     group
@@ -363,7 +419,10 @@ fn help_group(
     let app = app.clone();
     setup.connect_clicked(move |button| {
         let next = app.clone();
-        crate::setup::window(&app, move || super::main_window(&next));
+        crate::setup::window(&app, move || match flavor::is_studio() {
+            true => crate::studio_ui::main_window(&next),
+            false => super::main_window(&next),
+        });
         if let Some(window) = button.root().and_downcast::<gtk::Window>() {
             window.close();
         }
@@ -380,6 +439,31 @@ pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application)
     if !paths::in_flatpak() {
         page.add(&machine_group(config));
     }
+    if flavor::is_studio() {
+        page.add(&super::integrations::links_group(toasts));
+    }
     page.add(&help_group(config, toasts, app));
+    if flavor::is_studio() {
+        page.add(&folders_group());
+    }
     page.upcast()
+}
+
+/// Where Studio keeps its things, to copy a path.
+fn folders_group() -> adw::PreferencesGroup {
+    let group = group("Folders", "");
+    for (title, path) in [
+        ("Prefix", paths::prefix()),
+        ("Plugins", paths::studio_plugins()),
+        ("Logs", paths::logs_dir()),
+    ] {
+        let row = adw::ActionRow::builder()
+            .title(title)
+            .subtitle(path.to_string_lossy())
+            .use_markup(false)
+            .subtitle_selectable(true)
+            .build();
+        group.add(&row);
+    }
+    group
 }

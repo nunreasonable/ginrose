@@ -40,6 +40,10 @@ pub struct Config {
     pub server_title_bar: bool,
     /// `ROSEMARY_METAL_RECORD_THREAD`.
     pub metal_thread: bool,
+    /// `ROSEMARY_PIN_PERFORMANCE_CORES`.
+    pub performance_cores: bool,
+    /// `ROSEMARY_METAL_MAP_MIX_TO_FMIX`.
+    pub fast_shader_math: bool,
     /// `ROSEMARY_CONTROL_EDIT_KEYS`: Control-C/V/X/A/Z act as Command.
     pub control_edit_keys: bool,
     /// Keep a video wallpaper paused while Roblox runs, through mpvpaper's
@@ -55,6 +59,10 @@ pub struct Config {
     /// Ginrose Studio's extra arguments for Studio, after the app.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub launch_args: Vec<String>,
+    /// Ginrose Studio's command to start Rosemary through, such as
+    /// `gamescope -f --`: its words, before Rosemary's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub launch_wrapper: Vec<String>,
     /// Show the server's region over a corner of the game.
     pub region_badge: bool,
     /// Where: one of `region::POSITIONS`.
@@ -92,6 +100,8 @@ impl Config {
             confine_pointer: false,
             server_title_bar: false,
             metal_thread: false,
+            performance_cores: false,
+            fast_shader_math: false,
             control_edit_keys: true,
             pause_wallpaper: true,
             auto_update: true,
@@ -100,6 +110,7 @@ impl Config {
             profiles: Vec::new(),
             extra_env: BTreeMap::new(),
             launch_args: Vec::new(),
+            launch_wrapper: Vec::new(),
             region_badge: false,
             region_position: crate::region::DEFAULT_POSITION.to_string(),
             setup_done: false,
@@ -185,12 +196,14 @@ pub struct Profile {
 
 /// The Rosemary settings Ginrose has a switch for: the variable and the value
 /// an on switch gives it. Ginrose before 26.1 kept them in `extra_env`.
-pub const SWITCHES: [(&str, &str); 5] = [
+pub const SWITCHES: [(&str, &str); 7] = [
     ("ROSEMARY_ULOCK_SPINS", "10000"),
     ("ROSEMARY_PLAIN_CTRL_CLICK", "1"),
     ("ROSEMARY_CONFINE_POINTER", "1"),
     ("ROSEMARY_DECORATIONS", "server"),
     ("ROSEMARY_METAL_RECORD_THREAD", "1"),
+    ("ROSEMARY_PIN_PERFORMANCE_CORES", "1"),
+    ("ROSEMARY_METAL_MAP_MIX_TO_FMIX", "1"),
 ];
 
 impl Config {
@@ -204,23 +217,27 @@ impl Config {
     }
 
     /// The switches' settings, in the order of [`SWITCHES`].
-    pub fn switches(&self) -> [bool; 5] {
+    pub fn switches(&self) -> [bool; SWITCHES.len()] {
         [
             self.longer_spin,
             self.ctrl_click_left,
             self.confine_pointer,
             self.server_title_bar,
             self.metal_thread,
+            self.performance_cores,
+            self.fast_shader_math,
         ]
     }
 
-    pub fn switches_mut(&mut self) -> [&mut bool; 5] {
+    pub fn switches_mut(&mut self) -> [&mut bool; SWITCHES.len()] {
         [
             &mut self.longer_spin,
             &mut self.ctrl_click_left,
             &mut self.confine_pointer,
             &mut self.server_title_bar,
             &mut self.metal_thread,
+            &mut self.performance_cores,
+            &mut self.fast_shader_math,
         ]
     }
 
@@ -410,6 +427,7 @@ mod tests {
         assert_eq!(player.presentation, "mailbox");
         let saved = serde_json::to_value(&player).unwrap();
         assert!(saved.get("launch_args").is_none());
+        assert!(saved.get("launch_wrapper").is_none());
     }
 
     #[test]
@@ -445,7 +463,10 @@ mod tests {
         let mut config: Config = serde_json::from_str(OLD).unwrap();
         config.migrate(Flavor::Player, gpus);
         assert_eq!(config.frame_cap, 240);
-        assert_eq!(config.switches(), [true, false, true, false, false]);
+        assert_eq!(
+            config.switches(),
+            [true, false, true, false, false, false, false]
+        );
         // A value the switch does not set stays the user's own.
         assert_eq!(config.extra_env.len(), 2);
         assert_eq!(config.extra_env["ROSEMARY_DECORATIONS"], "client");
@@ -471,7 +492,7 @@ mod tests {
     fn studio_keeps_its_extra_environment() {
         let mut config: Config = serde_json::from_str(OLD).unwrap();
         config.migrate(Flavor::Studio, gpus);
-        assert_eq!(config.switches(), [false; 5]);
+        assert_eq!(config.switches(), [false; SWITCHES.len()]);
         assert_eq!(config.extra_env.len(), 4);
         assert_eq!(config.gpu, "10de:2d04");
     }
@@ -481,7 +502,7 @@ mod tests {
         let mut config = Config::default();
         config.migrate(Flavor::Player, || panic!("no GPU lookup needed"));
         assert!(config.gpu.is_empty() && !config.nvidia_only);
-        assert_eq!(config.switches(), [false; 5]);
+        assert_eq!(config.switches(), [false; SWITCHES.len()]);
     }
 
     #[test]

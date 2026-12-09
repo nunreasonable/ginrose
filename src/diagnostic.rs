@@ -148,6 +148,16 @@ fn settings(config: &Config, lines: &mut Vec<String>) {
             lines.push(format!("{:10}{}", format!("{label}:"), list.join(", ")));
         }
     }
+    // Only the program's name: the rest of a command line could be anything.
+    if let Some(program) = config.launch_wrapper.first() {
+        let name = std::path::Path::new(program)
+            .file_name()
+            .map_or(program.clone(), |n| n.to_string_lossy().into_owned());
+        lines.push(format!(
+            "wrapper:  {name}, {} word(s) after it",
+            config.launch_wrapper.len() - 1
+        ));
+    }
     lines.push(format!(
         "flags:    {}, {} game profile(s)",
         config.flags.len(),

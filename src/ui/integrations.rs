@@ -4,7 +4,7 @@
 use adw::prelude::*;
 
 use super::{Shared, combo_row, group, save, switch_row};
-use crate::desktop;
+use crate::{desktop, flavor};
 
 fn discord_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
     let c = config.borrow().discord.clone();
@@ -94,13 +94,24 @@ fn region_group(config: &Shared) -> adw::PreferencesGroup {
     region
 }
 
-/// Whether Ginrose opens the Play buttons on roblox.com. Inside the Flatpak
-/// that is the host's to set, so the row only says how.
-fn links_group(toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
+/// Whether Ginrose opens the Play buttons on roblox.com (Studio: the Edit
+/// buttons and Studio's browser login). Inside the Flatpak that is the host's
+/// to set, so the row only says how.
+pub fn links_group(toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
     let links = group("Browser", "");
+    let (title, subtitle) = match flavor::is_studio() {
+        true => (
+            "Open Studio links with Ginrose Studio",
+            "The Edit buttons on roblox.com, and Studio's browser login",
+        ),
+        false => (
+            "Open Roblox links with Ginrose",
+            "The Play buttons on roblox.com",
+        ),
+    };
     if crate::paths::in_flatpak() {
         let row = adw::ActionRow::builder()
-            .title("Open Roblox links with Ginrose")
+            .title(title)
             .subtitle(format!(
                 "Run on the host: {}",
                 desktop::host_default_command()
@@ -111,8 +122,8 @@ fn links_group(toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
         return links;
     }
     let row = adw::SwitchRow::builder()
-        .title("Open Roblox links with Ginrose")
-        .subtitle("The Play buttons on roblox.com")
+        .title(title)
+        .subtitle(subtitle)
         .active(desktop::is_default())
         .build();
     let toasts = toasts.clone();

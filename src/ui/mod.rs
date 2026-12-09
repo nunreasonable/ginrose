@@ -12,9 +12,9 @@ use crate::{butter, desktop, flavor, launch, presence, studio};
 
 mod game;
 pub mod graphics;
-mod integrations;
+pub mod integrations;
 mod play;
-mod system;
+pub mod system;
 
 pub type Shared = Rc<RefCell<Config>>;
 
@@ -332,7 +332,7 @@ pub fn main_window(app: &adw::Application) {
 
 /// The switches' titles and subtitles, in the order of
 /// [`crate::config::SWITCHES`]; the setup shows them too.
-pub const SWITCH_TEXT: [(&str, &str); 5] = [
+pub const SWITCH_TEXT: [(&str, &str); crate::config::SWITCHES.len()] = [
     (
         "Wait longer before sleeping (recommended)",
         "More frames in games that run far above the refresh rate, for a little more CPU. ginrose-rosemary built after December 3, 2026 only",
@@ -352,6 +352,14 @@ pub const SWITCH_TEXT: [(&str, &str); 5] = [
     (
         "Translate Metal on its own thread (experimental)",
         "ginrose-rosemary only. Takes the work off the game's thread but costs more for each draw, so most games run slower: compare before keeping it",
+    ),
+    (
+        "Keep the game on the performance cores",
+        "For CPUs with performance and efficiency cores, such as Intel's 12th generation and later. ginrose-rosemary built after December 8, 2026 only",
+    ),
+    (
+        "Faster shader math",
+        "Trades a little floating point precision in shaders for speed; most games look the same. Turn it off before reporting a drawing bug",
     ),
 ];
 
@@ -498,4 +506,3 @@ pub const QUALITIES: &[&str] = &[
     "9",
     "10",
 ];
-pub const PRESENTATIONS: &[&str] = &["mailbox", "immediate", "fifo", "fifo_relaxed"];

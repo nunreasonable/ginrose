@@ -316,20 +316,25 @@ pub struct Launched {
     pub token: String,
 }
 
-/// Rosemary, started so that a crashing helper leaves no core file. FreeBSD
-/// writes `%N.core` into the process's working folder, which for Roblox's
-/// helpers is inside the signed bundle, and the next launch then refuses it.
-fn rosemary_command(rosemary: &Path) -> Command {
-    if cfg!(target_os = "freebsd") {
+/// Rosemary, through `wrapper` when there is one, started so that a crashing
+/// helper leaves no core file. FreeBSD writes `%N.core` into the process's
+/// working folder, which for Roblox's helpers is inside the signed bundle, and
+/// the next launch then refuses it.
+fn rosemary_command(rosemary: &Path, wrapper: &[String]) -> Command {
+    let mut words: Vec<&std::ffi::OsStr> = wrapper.iter().map(std::ffi::OsStr::new).collect();
+    words.push(rosemary.as_os_str());
+    let mut command = if cfg!(target_os = "freebsd") {
         let mut command = Command::new("/bin/sh");
         command
             .arg("-c")
             .arg("ulimit -c 0; exec \"$0\" \"$@\"")
-            .arg(rosemary);
+            .arg(words[0]);
         command
     } else {
-        Command::new(rosemary)
-    }
+        Command::new(words[0])
+    };
+    command.args(&words[1..]);
+    command
 }
 
 pub fn spawn(config: &Config, prepared: &Prepared, uri: Option<&str>) -> Result<Launched, String> {
@@ -341,7 +346,12 @@ pub fn spawn(config: &Config, prepared: &Prepared, uri: Option<&str>) -> Result<
             .unwrap_or_default()
             .as_nanos()
     );
-    let mut command = rosemary_command(&prepared.rosemary);
+    // Only Studio takes a wrapper: Ginrose runs nothing it has not checked.
+    let wrapper: &[String] = match flavor::is_studio() {
+        true => &config.launch_wrapper,
+        false => &[],
+    };
+    let mut command = rosemary_command(&prepared.rosemary, wrapper);
     command.arg("run");
     if flavor::is_studio() {
         let (new_instance, args) = studio::arguments(&studio::target(uri), &config.launch_args);
@@ -425,5 +435,33 @@ fn prune_logs(dir: &Path) {
     logs.sort();
     while logs.len() > 20 {
         let _ = std::fs::remove_file(logs.remove(0));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(command: &Command) -> Vec<String> {
+        std::iter::once(command.get_program())
+            .chain(command.get_args())
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn a_wrapper_goes_before_rosemary() {
+        let rosemary = Path::new("/opt/rosemary");
+        let wrapper = ["gamescope".to_string(), "-f".into(), "--".into()];
+        let plain = words(&rosemary_command(rosemary, &[]));
+        let wrapped = words(&rosemary_command(rosemary, &wrapper));
+        let tail = |all: &[String]| all.iter().position(|w| w == "/opt/rosemary").unwrap();
+        // Without a wrapper Rosemary is the last word; with one, it follows it.
+        assert_eq!(tail(&plain), plain.len() - 1);
+        assert_eq!(
+            wrapped[tail(&wrapped) - 3..],
+            ["gamescope", "-f", "--", "/opt/rosemary"]
+        );
+        assert!(!plain.iter().any(|w| w == "gamescope"));
     }
 }

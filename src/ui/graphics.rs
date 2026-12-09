@@ -1,25 +1,35 @@
-//! The Graphics tab: the GPU, frames, and what makes them faster.
+//! The Graphics tab: the GPU, frames, and what makes them faster. Ginrose
+//! Studio has it too, without the game's frame cap and quality.
 
 use adw::prelude::*;
 
 use super::{QUALITIES, Shared, combo_row, group, rosemary_switch, save, switch_row};
-use crate::gpu;
+use crate::{flavor, gpu};
 
-/// The frame pacing choices: the name, whether VSync is on, and Rosemary's
+/// A frame pacing choice: the name, whether VSync is on, and Rosemary's
 /// presentation mode.
-const PACING: [(&str, bool, &str); 3] = [
+type Pacing = (&'static str, bool, &'static str);
+
+const PACING: [Pacing; 3] = [
     ("No tearing", false, "mailbox"),
     ("Lowest latency", false, "immediate"),
     ("VSync", true, "fifo"),
 ];
 
-/// Which of [`PACING`] the settings are closest to.
-fn pacing_index(vsync: bool, presentation: &str) -> u32 {
-    match (vsync, presentation) {
-        (true, _) => 2,
-        (false, "immediate") => 1,
-        _ => 0,
-    }
+/// Studio's choices also keep Rosemary's own presentation, its default.
+const STUDIO_PACING: [Pacing; 4] = [
+    ("Rosemary's own", false, ""),
+    PACING[0],
+    PACING[1],
+    PACING[2],
+];
+
+/// Which of `choices` the settings are closest to: the first is the fallback.
+fn pacing_index(choices: &[Pacing], vsync: bool, presentation: &str) -> u32 {
+    choices
+        .iter()
+        .position(|(_, on, mode)| *on == vsync && (vsync || *mode == presentation))
+        .unwrap_or(0) as u32
 }
 
 /// The GPU to draw with: "Automatic", then each one on this machine. A saved
@@ -68,9 +78,71 @@ pub fn gpu_setting(config: &Shared) -> adw::ComboRow {
 pub fn page(config: &Shared) -> gtk::Widget {
     let page = adw::PreferencesPage::new();
     let c = config.borrow().clone();
+    let studio = flavor::is_studio();
 
     let display = adw::PreferencesGroup::new();
     display.add(&gpu_setting(config));
+    if !studio {
+        game_frames(config, &display);
+    }
+    let choices: &'static [Pacing] = match studio {
+        true => &STUDIO_PACING,
+        false => &PACING,
+    };
+    let shared = config.clone();
+    display.add(&combo_row(
+        "Frame pacing",
+        match studio {
+            true => "VSync keeps an editor that stays open for hours cool; the others draw as fast as they can",
+            false => "No tearing is smooth; lowest latency may tear; VSync caps frames to the monitor",
+        },
+        &choices.iter().map(|(name, _, _)| *name).collect::<Vec<_>>(),
+        pacing_index(choices, c.vsync, &c.presentation),
+        move |i| {
+            let (_, vsync, presentation) = choices[i as usize];
+            let mut c = shared.borrow_mut();
+            c.vsync = vsync;
+            c.presentation = presentation.to_string();
+            drop(c);
+            save(&shared);
+        },
+    ));
+    page.add(&display);
+
+    let performance = group("Performance", "");
+    let shared = config.clone();
+    performance.add(&switch_row(
+        "GameMode",
+        match studio {
+            true => "Registers Studio with GameMode while it runs, for playtesting",
+            false => "Registers Roblox with GameMode while it runs",
+        },
+        c.gamemode,
+        move |on| {
+            shared.borrow_mut().gamemode = on;
+            save(&shared);
+        },
+    ));
+    let shared = config.clone();
+    performance.add(&switch_row(
+        "MangoHud",
+        "Show the MangoHud overlay",
+        c.mangohud,
+        move |on| {
+            shared.borrow_mut().mangohud = on;
+            save(&shared);
+        },
+    ));
+    for index in [0, 5, 6, 4] {
+        performance.add(&rosemary_switch(config, index));
+    }
+    page.add(&performance);
+    page.upcast()
+}
+
+/// The game's frame cap and graphics quality, which Studio does not use.
+fn game_frames(config: &Shared, display: &adw::PreferencesGroup) {
+    let c = config.borrow().clone();
     let cap = adw::SpinRow::with_range(0.0, 9999.0, 1.0);
     cap.set_title("Frame cap");
     cap.set_subtitle("9999 is uncapped; 0 keeps Roblox's own setting");
@@ -94,48 +166,6 @@ pub fn page(config: &Shared) -> gtk::Widget {
             save(&shared);
         },
     ));
-    let shared = config.clone();
-    display.add(&combo_row(
-        "Frame pacing",
-        "No tearing is smooth; lowest latency may tear; VSync caps frames to the monitor",
-        &PACING.map(|(name, _, _)| name),
-        pacing_index(c.vsync, &c.presentation),
-        move |i| {
-            let (_, vsync, presentation) = PACING[i as usize];
-            let mut c = shared.borrow_mut();
-            c.vsync = vsync;
-            c.presentation = presentation.to_string();
-            drop(c);
-            save(&shared);
-        },
-    ));
-    page.add(&display);
-
-    let performance = group("Performance", "");
-    let shared = config.clone();
-    performance.add(&switch_row(
-        "GameMode",
-        "Registers Roblox with GameMode while it runs",
-        c.gamemode,
-        move |on| {
-            shared.borrow_mut().gamemode = on;
-            save(&shared);
-        },
-    ));
-    let shared = config.clone();
-    performance.add(&switch_row(
-        "MangoHud",
-        "Show the MangoHud overlay",
-        c.mangohud,
-        move |on| {
-            shared.borrow_mut().mangohud = on;
-            save(&shared);
-        },
-    ));
-    performance.add(&rosemary_switch(config, 0));
-    performance.add(&rosemary_switch(config, 4));
-    page.add(&performance);
-    page.upcast()
 }
 
 #[cfg(test)]
@@ -144,12 +174,23 @@ mod tests {
 
     #[test]
     fn frame_pacing_reads_the_old_settings() {
-        assert_eq!(pacing_index(false, "mailbox"), 0);
-        assert_eq!(pacing_index(false, ""), 0);
-        assert_eq!(pacing_index(false, "immediate"), 1);
-        assert_eq!(pacing_index(true, "mailbox"), 2);
-        for (i, (_, vsync, presentation)) in PACING.iter().enumerate() {
-            assert_eq!(pacing_index(*vsync, presentation), i as u32);
+        assert_eq!(pacing_index(&PACING, false, "mailbox"), 0);
+        assert_eq!(pacing_index(&PACING, false, ""), 0);
+        assert_eq!(pacing_index(&PACING, false, "immediate"), 1);
+        assert_eq!(pacing_index(&PACING, true, "mailbox"), 2);
+        for choices in [&PACING[..], &STUDIO_PACING[..]] {
+            for (i, (_, vsync, presentation)) in choices.iter().enumerate() {
+                assert_eq!(pacing_index(choices, *vsync, presentation), i as u32);
+            }
         }
+    }
+
+    #[test]
+    fn studio_pacing_keeps_rosemarys_own_presentation() {
+        assert_eq!(pacing_index(&STUDIO_PACING, false, ""), 0);
+        assert_eq!(pacing_index(&STUDIO_PACING, false, "mailbox"), 1);
+        assert_eq!(pacing_index(&STUDIO_PACING, true, ""), 3);
+        // A mode no choice names falls back to the first, not a wrong one.
+        assert_eq!(pacing_index(&STUDIO_PACING, false, "fifo_relaxed"), 0);
     }
 }
