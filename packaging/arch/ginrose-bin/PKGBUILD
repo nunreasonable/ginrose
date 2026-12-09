@@ -11,7 +11,7 @@ license=(GPL-3.0-or-later)
 depends=(gcc-libs glibc glib2 gtk4 libadwaita)
 options=(!strip !debug)
 source=("https://github.com/nunreasonable/ginrose/releases/download/v$pkgver/ginrose-$pkgver-x86_64.tar.gz")
-sha256sums=('0e7ee50d16158cc44c09bc83e6d24dcc61ec27358d465439a47978b68472d286')
+sha256sums=('aca4f01cee64a2ba2e6cae1adb0746d3c380e5fa5b4fb423fbe03d2be133086c')
 
 _rosemary_optdepends=(
     'rosemary: use the rosemary package instead of a downloaded Rosemary'
