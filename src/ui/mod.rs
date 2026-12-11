@@ -359,7 +359,7 @@ pub const SWITCH_TEXT: [(&str, &str); crate::config::SWITCHES.len()] = [
     ),
     (
         "Translate Metal on its own thread (experimental)",
-        "ginrose-rosemary only. Takes the work off the game's thread but costs more for each draw, so most games run slower: compare before keeping it",
+        "ginrose-rosemary only. Takes the work off the game's thread. Built after December 11, 2026 it ran a busy game about 10% faster; older builds slowed most games down. Compare before keeping it",
     ),
     (
         "Keep the game on the performance cores",
