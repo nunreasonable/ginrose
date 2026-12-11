@@ -94,7 +94,7 @@ pub fn set_source(name: &str) {
 /// got; before Ginrose 26.1 none did, and then an AppImage is the official
 /// one.
 pub fn kind_of(path: &Path) -> &'static str {
-    if path == Path::new(paths::FLATPAK_ROSEMARY) {
+    if paths::shipped_rosemary().as_deref() == Some(path) {
         return Source::Ginrose.label();
     }
     if path != paths::bundled_rosemary() {
@@ -118,6 +118,24 @@ fn is_appimage(path: &Path) -> bool {
     std::fs::File::open(path)
         .and_then(|mut file| file.read_exact(&mut head))
         .is_ok_and(|()| &head[8..] == b"AI\x02")
+}
+
+/// Whether `path` starts on this system. One built for another stops in the
+/// loader: nothing was modified, and repairing Roblox does not help.
+pub fn starts(path: &Path) -> Result<(), String> {
+    let out = std::process::Command::new(path)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("could not run Rosemary at {}: {e}", path.display()))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "the Rosemary at {} cannot start on this system, so it was built for another one: {}",
+        path.display(),
+        String::from_utf8_lossy(&out.stderr).trim()
+    ))
 }
 
 /// What `rosemary --version` says, on one line: "rosemary 0.5.0 (18586f03)".

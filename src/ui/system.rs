@@ -17,10 +17,11 @@ use crate::{flavor, integrity, launch, paths, roblox};
 /// Where Rosemary comes from, as the source row lists it on this system. The
 /// official one is released only as a Linux AppImage; ginrose-rosemary and its
 /// dev build also for FreeBSD, where the dev build says so when it has none;
-/// none runs on OpenBSD yet. Inside Studio's Flatpak only a file of the user's.
+/// none runs on OpenBSD yet. Beside a Rosemary that comes with Studio, only a
+/// file of the user's.
 fn sources() -> Vec<Option<Source>> {
     let mut sources = Vec::new();
-    if paths::in_flatpak() {
+    if paths::shipped_rosemary().is_some() {
         return vec![None];
     }
     if !cfg!(target_os = "openbsd") {
@@ -69,9 +70,9 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
         .subtitle_selectable(true)
         .build();
     describe_rosemary(&in_use, &config.borrow());
-    // Ginrose's Flatpak only runs the Rosemary it comes with; Studio's runs
-    // any the user gives it.
-    if paths::in_flatpak() && !flavor::is_studio() {
+    // Ginrose only runs the Rosemary its package comes with; Studio runs any
+    // the user gives it.
+    if paths::shipped_rosemary().is_some() && !flavor::is_studio() {
         group.add(&in_use);
         return group;
     }

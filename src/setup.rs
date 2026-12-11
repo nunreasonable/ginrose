@@ -119,7 +119,8 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     stack.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
 
     let studio = flavor::is_studio();
-    let flatpak = paths::in_flatpak();
+    // A Rosemary that comes with Ginrose is the one to run; downloads are not.
+    let shipped = paths::shipped_rosemary().is_some();
 
     // Welcome.
     let (welcome, inner) = match studio {
@@ -140,7 +141,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     stack.add_named(&welcome, Some("welcome"));
 
     // Rosemary.
-    let (rosemary_page, inner) = match (studio, flatpak) {
+    let (rosemary_page, inner) = match (studio, shipped) {
         (false, _) => page(
             "Rosemary",
             "Rosemary is what runs macOS programs on Linux. ginrose-rosemary is Ginrose's own: it has the fixes that are not in the official one yet, more frames and the GPU choice, but needs SDL 3.4 and a recent distro. The official one runs anywhere. You can also use one you have.",
@@ -151,7 +152,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
         ),
         (true, true) => page(
             "Rosemary",
-            "Rosemary is what runs macOS programs on Linux. Ginrose Studio comes with ginrose-rosemary, which has the fixes Studio needs. You can choose another binary instead, here or later in Settings; it has to run inside the Flatpak.",
+            "Rosemary is what runs macOS programs on Linux. Ginrose Studio comes with ginrose-rosemary, which has the fixes Studio needs. You can choose another binary instead, here or later in Settings; it has to run on this system, inside the Flatpak if Studio is one.",
         ),
     };
     let found = gtk::Label::new(None);
@@ -183,7 +184,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     butter.add_css_class("boxed-list");
     butter.set_selection_mode(gtk::SelectionMode::None);
     butter.set_visible(false);
-    if studio || !flatpak {
+    if studio || !shipped {
         let config = config.clone();
         let describe_found = describe_found.clone();
         let current = config.borrow().rosemary.clone();
@@ -207,9 +208,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     ] {
         inner.append(widget);
     }
-    // An AppImage cannot run inside the Flatpak, and the bundled build is the
-    // one to download anyway.
-    if flatpak {
+    if shipped {
         fetch.set_visible(false);
         fetch_fork.set_visible(false);
     }
@@ -551,7 +550,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     }
     stack.add_named(&desktop_page, Some("desktop"));
 
-    let mut pages: Vec<&str> = match (studio, flatpak) {
+    let mut pages: Vec<&str> = match (studio, shipped) {
         (true, _) => vec!["welcome", "rosemary", "roblox", "desktop"],
         (false, true) => vec![
             "welcome", "roblox", "discord", "region", "advanced", "desktop",

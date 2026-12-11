@@ -334,8 +334,7 @@ impl Config {
         if flavor::is_studio() {
             return self.studio_rosemary();
         }
-        if paths::in_flatpak() {
-            let path = PathBuf::from(paths::FLATPAK_ROSEMARY);
+        if let Some(path) = paths::shipped_rosemary() {
             return path.is_file().then_some(path);
         }
         if !self.rosemary.is_empty() {
@@ -356,15 +355,14 @@ impl Config {
 
 impl Config {
     /// Ginrose Studio runs any Rosemary it is pointed at, even from inside the
-    /// Flatpak: the one chosen, then one copied into it, then the Flatpak's
-    /// own, then PATH's.
+    /// Flatpak: the one chosen, then one copied into it, then the one it
+    /// comes with, then PATH's.
     fn studio_rosemary(&self) -> Option<PathBuf> {
         if !self.rosemary.is_empty() {
             let path = PathBuf::from(&self.rosemary);
             return path.is_file().then_some(path);
         }
-        let flatpak = paths::in_flatpak().then(|| PathBuf::from(paths::FLATPAK_ROSEMARY));
-        [Some(paths::bundled_rosemary()), flatpak]
+        [Some(paths::bundled_rosemary()), paths::shipped_rosemary()]
             .into_iter()
             .flatten()
             .find(|path| path.is_file())

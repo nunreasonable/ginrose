@@ -747,7 +747,13 @@ fn rosemary_output(rosemary: &Path, args: &[&str]) -> Check<(bool, String)> {
 /// Whether the prefix is on the base this Rosemary pins, so that its own
 /// manifest, which `verify` checks against, is not one handed to it.
 fn on_pinned_base(rosemary: &Path) -> Check<bool> {
-    let (_, info) = rosemary_output(rosemary, &["info"])?;
+    let (ok, info) = rosemary_output(rosemary, &["info"])?;
+    if !ok {
+        return Err(format!(
+            "Rosemary could not read the prefix: {}",
+            info.trim()
+        ));
+    }
     Ok(info
         .lines()
         .any(|l| l.starts_with("pinned:") && l.trim_end().ends_with("up to date")))
@@ -846,13 +852,15 @@ pub fn verify_installed() -> (bool, Vec<String>) {
         _ if !paths::prefix().join("root").is_dir() => {
             lines.push("prefix:   not created yet".into())
         }
-        Some(rosemary) => match prefix(&rosemary, false) {
-            Ok(()) => lines.push("prefix:   system files match the pinned base".into()),
-            Err(e) => {
-                lines.push(format!("prefix:   {e}"));
-                ok = false;
+        Some(rosemary) => {
+            match crate::rosemary::starts(&rosemary).and_then(|()| prefix(&rosemary, false)) {
+                Ok(()) => lines.push("prefix:   system files match the pinned base".into()),
+                Err(e) => {
+                    lines.push(format!("prefix:   {e}"));
+                    ok = false;
+                }
             }
-        },
+        }
         None => lines.push("prefix:   no Rosemary to check it with".into()),
     }
     (ok, lines)

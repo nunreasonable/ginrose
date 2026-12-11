@@ -11,7 +11,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use crate::config::Config;
-use crate::{flags, flavor, integrity, machine, overlay, paths, roblox, settings, studio};
+use crate::{
+    flags, flavor, integrity, machine, overlay, paths, roblox, rosemary, settings, studio,
+};
 
 /// Process ids of the Rosemary processes running a build Ginrose installed,
 /// with the build each runs. Roblox starts its helpers by their guest path,
@@ -88,9 +90,13 @@ pub fn end_helpers(launched: &str) {
 /// Ginrose checks them afterwards (`integrity::verify_installed`); Ginrose
 /// Studio does not, as they are the user's to change again.
 pub fn repair(progress: roblox::Progress) -> Result<roblox::Build, String> {
+    let rosemary = Config::load().rosemary_path();
+    if let Some(rosemary) = &rosemary {
+        rosemary::starts(rosemary)?;
+    }
     stop_running();
     let build = roblox::reinstall(progress)?;
-    if let Some(rosemary) = Config::load().rosemary_path()
+    if let Some(rosemary) = rosemary
         && paths::prefix().join("root").is_dir()
     {
         progress("Putting the prefix's system files back", None);
@@ -131,6 +137,7 @@ pub fn prepare(
             flavor::current().command()
         )
     })?;
+    rosemary::starts(&rosemary)?;
     let warnings = machine::check(config, Some(&rosemary));
     if flavor::is_studio() {
         return prepare_studio(config, rosemary, warnings, progress);

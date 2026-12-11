@@ -1,6 +1,6 @@
-# Ginrose or Ginrose Studio, with a Rosemary on its PATH: on NixOS the
-# Rosemary binaries the setup downloads cannot run, so one has to come from
-# Nix. The flake passes ginrose-rosemary, Ginrose's fork; any other works.
+# Ginrose or Ginrose Studio, with the Rosemary it runs: on NixOS the Rosemary
+# binaries the setup downloads cannot run, so one has to come from Nix. The
+# flake passes ginrose-rosemary, Ginrose's fork; any other works.
 {
   lib,
   rustPlatform,
@@ -52,7 +52,10 @@ rustPlatform.buildRustPackage {
   '';
 
   preFixup = ''
-    gappsWrapperArgs+=(--prefix PATH : ${lib.makeBinPath ([ xdg-utils ] ++ lib.optional (rosemary != null) rosemary)})
+    gappsWrapperArgs+=(--prefix PATH : ${lib.makeBinPath [ xdg-utils ]})
+  ''
+  + lib.optionalString (rosemary != null) ''
+    gappsWrapperArgs+=(--set GINROSE_ROSEMARY ${rosemary}/bin/rosemary)
   '';
 
   meta = {

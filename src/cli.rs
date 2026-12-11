@@ -232,8 +232,8 @@ pub fn main() -> ExitCode {
             None => cli_verify(),
         },
         Some("repair") => cli_repair(),
-        Some("rosemary") if paths::in_flatpak() && !studio => {
-            eprintln!("ginrose: the Flatpak runs only the Rosemary it comes with");
+        Some("rosemary") if paths::shipped_rosemary().is_some() && !studio => {
+            eprintln!("ginrose: this package runs only the Rosemary it comes with");
             ExitCode::FAILURE
         }
         Some("rosemary") => cli_rosemary(args.get(1)),

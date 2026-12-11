@@ -139,6 +139,19 @@ pub fn in_flatpak() -> bool {
 /// the one Ginrose Studio's runs unless told otherwise.
 pub const FLATPAK_ROSEMARY: &str = "/app/bin/rosemary";
 
+/// Set by a package that builds Rosemary for its system, as the Nix one does,
+/// to the Rosemary it built.
+const PACKAGED_ROSEMARY: &str = "GINROSE_ROSEMARY";
+
+/// The Rosemary that comes with this Ginrose: the Flatpak's, or a package's.
+/// A downloaded one is built for other systems and does not run beside it.
+pub fn shipped_rosemary() -> Option<PathBuf> {
+    if in_flatpak() {
+        return Some(PathBuf::from(FLATPAK_ROSEMARY));
+    }
+    std::env::var_os(PACKAGED_ROSEMARY).map(PathBuf::from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
