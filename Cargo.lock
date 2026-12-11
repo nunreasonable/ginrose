@@ -493,7 +493,7 @@ dependencies = [
 
 [[package]]
 name = "ginrose"
-version = "26.1.1"
+version = "26.1.2"
 dependencies = [
  "cms",
  "der",
