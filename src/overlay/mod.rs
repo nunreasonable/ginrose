@@ -508,7 +508,7 @@ pub fn prepare(build: &crate::roblox::Build) -> Check<(PathBuf, usize)> {
         return Ok((original, refused));
     }
     let play = play::play_app(&build.upload);
-    build_play(&original, &play, &manifest)?;
+    build_play(&original, &play, &manifest, &paths::overlay_accepted())?;
     verify_play(&original, &play, &manifest)
         .map_err(|e| format!("the copy of Roblox with the overlay is wrong: {e}"))?;
     Ok((play, refused))

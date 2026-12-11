@@ -59,14 +59,14 @@ fn accepted<'m>(manifest: &'m Manifest, relative: &str) -> Option<&'m super::Acc
         .get(relative.strip_prefix("Contents/Resources/")?)
 }
 
-/// Make the copy of `original` at `play` with the manifest's files in it.
-pub fn build_play(original: &Path, play: &Path, manifest: &Manifest) -> Check {
+/// Make the copy of `original` at `play`, with the manifest's accepted files
+/// taken from `kept`.
+pub fn build_play(original: &Path, play: &Path, manifest: &Manifest, kept: &Path) -> Check {
     let top = play.parent().ok_or("bad copy path")?;
     if top.exists() {
         std::fs::remove_dir_all(top).map_err(|e| format!("could not remove the old copy: {e}"))?;
     }
     std::fs::create_dir_all(play).map_err(|e| e.to_string())?;
-    let kept = paths::overlay_accepted();
     let settings = format!("Contents/{SETTINGS_FILE}");
     for (relative, entry) in entries(original)? {
         let from = original.join(&relative);
@@ -145,13 +145,10 @@ mod tests {
         std::fs::write(original.join(format!("Contents/{SETTINGS_FILE}")), b"{}").unwrap();
         std::os::unix::fs::symlink("sun.jpg", resources.join("star.jpg")).unwrap();
 
-        // The accepted files live in the real data folder; use a manifest
-        // whose file is put there for the test and removed after.
-        let kept = paths::overlay_accepted();
+        let kept = dir.join("accepted");
         std::fs::create_dir_all(&kept).unwrap();
         let output = sha256_hex(b"new moon");
-        let kept_file = kept.join(&output);
-        std::fs::write(&kept_file, b"new moon").unwrap();
+        std::fs::write(kept.join(&output), b"new moon").unwrap();
         let mut manifest = Manifest::default();
         manifest.accepted.insert(
             "content/sky/moon.jpg".into(),
@@ -162,7 +159,7 @@ mod tests {
         );
 
         let play = dir.join("play/Roblox.app");
-        build_play(&original, &play, &manifest).unwrap();
+        build_play(&original, &play, &manifest, &kept).unwrap();
         verify_play(&original, &play, &manifest).unwrap();
         assert_eq!(
             std::fs::read(play.join("Contents/Resources/content/sky/moon.jpg")).unwrap(),
@@ -172,7 +169,7 @@ mod tests {
         // An extra file.
         std::fs::write(play.join("Contents/Resources/content/sky/extra.png"), b"x").unwrap();
         assert!(verify_play(&original, &play, &manifest).is_err());
-        build_play(&original, &play, &manifest).unwrap();
+        build_play(&original, &play, &manifest, &kept).unwrap();
 
         // An accepted file changed after the scan.
         std::fs::write(
@@ -181,7 +178,7 @@ mod tests {
         )
         .unwrap();
         assert!(verify_play(&original, &play, &manifest).is_err());
-        build_play(&original, &play, &manifest).unwrap();
+        build_play(&original, &play, &manifest, &kept).unwrap();
 
         // A file that is no longer the original's.
         let sun = play.join("Contents/Resources/content/sky/sun.jpg");
@@ -189,7 +186,6 @@ mod tests {
         std::fs::write(&sun, b"sun").unwrap();
         assert!(verify_play(&original, &play, &manifest).is_err());
 
-        std::fs::remove_file(kept_file).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
