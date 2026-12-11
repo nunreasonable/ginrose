@@ -104,6 +104,7 @@ rm -r %{buildroot}%{_datadir}/licenses
 * Fri Dec 11 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.1.1-1
 - A December look with snow
 - Translating Metal on its own thread is faster with this ginrose-rosemary
+- The hand over a button no longer flickers back to the arrow
 - The Nix package runs the Rosemary it builds, and a Rosemary that cannot start says so
 - Switches for more stack in web windows and fewer retains on the Metal thread
 
