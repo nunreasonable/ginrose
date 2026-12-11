@@ -12,7 +12,7 @@ depends=(gcc-libs glibc glib2 gtk4 libadwaita)
 makedepends=(cargo)
 options=(!lto)
 source=("$pkgbase-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('db0f77dd9e57b155852beb2c486ecba105f0a5562595d2ef77c18e6c16d0b201')
+sha256sums=('e6c4dfa41f6adb541e9b9262fc4a91abf88ce83d17551d9095c644aa0a607e96')
 
 # What Rosemary needs when Ginrose downloads its build instead of using the
 # rosemary package.
