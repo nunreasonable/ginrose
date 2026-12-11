@@ -263,7 +263,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
             in_background(
                 &bar,
                 &line,
-                move |progress| rosemary::download(source, progress),
+                move |progress| rosemary::download(source, None, progress),
                 move |result| {
                     for b in &both {
                         b.set_sensitive(true);

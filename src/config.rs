@@ -14,6 +14,9 @@ pub struct Config {
     /// then `rosemary` on PATH. Ginrose's Flatpak ignores it; Ginrose
     /// Studio's uses it.
     pub rosemary: String,
+    /// The ginrose-rosemary release to keep, as its tag. Empty follows the
+    /// newest one.
+    pub rosemary_version: String,
     /// The frame cap written into Roblox's settings before each launch. Zero
     /// leaves Roblox's own setting alone; 9999 is uncapped.
     pub frame_cap: u32,
@@ -93,6 +96,7 @@ impl Config {
     pub fn defaults_for(flavor: Flavor) -> Config {
         let player = Config {
             rosemary: String::new(),
+            rosemary_version: String::new(),
             frame_cap: 9999,
             quality: 0,
             vsync: false,

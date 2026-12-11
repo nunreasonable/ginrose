@@ -18,9 +18,14 @@ use crate::config::Config;
 use crate::{flavor, paths, roblox};
 
 const OFFICIAL: &str = "https://api.github.com/repos/microlift/rosemary/releases/latest";
-/// Ginrose and Ginrose Studio are released from this one repository, each under
-/// its own tags, and the list comes newest first.
-const GINROSE: &str = "https://api.github.com/repos/nunreasonable/ginrose/releases?per_page=50";
+/// ginrose-rosemary is released on its own, so a fix to it needs no launcher
+/// release; each person picks the version to run.
+const GINROSE: &str =
+    "https://api.github.com/repos/nunreasonable/ginrose-rosemary/releases?per_page=50";
+/// What the tags of ginrose-rosemary's releases start with.
+const TAG_PREFIX: &str = "ginrose-";
+/// This launcher's version, for the releases that need a newer one.
+const LAUNCHER_VERSION: &str = include_str!("../VERSION");
 /// The fork's pre-release of the `dev_production` build.
 const DEV: &str =
     "https://api.github.com/repos/nunreasonable/ginrose-rosemary/releases/tags/dev-production";
@@ -75,18 +80,39 @@ fn source_file() -> PathBuf {
     paths::bundled_rosemary().with_file_name("source")
 }
 
-/// The SHA-256 of the dev build in Ginrose's folder, written beside it.
+/// The SHA-256 of the ginrose-rosemary in Ginrose's folder, written beside it.
 fn hash_file() -> PathBuf {
     paths::bundled_rosemary().with_file_name("source-sha256")
 }
 
+/// The release tag of the ginrose-rosemary in Ginrose's folder.
+fn tag_file() -> PathBuf {
+    paths::bundled_rosemary().with_file_name("source-tag")
+}
+
 /// Write which Rosemary was put in Ginrose's folder: a [`Source`] name, or
-/// "custom". Only the dev build has a hash kept.
+/// "custom". Only ginrose-rosemary and its dev build have a hash kept, and
+/// only ginrose-rosemary a release tag.
 pub fn set_source(name: &str) {
     let _ = std::fs::write(source_file(), name);
-    if Source::from_name(name) != Some(Source::Dev) {
+    let source = Source::from_name(name);
+    if !matches!(source, Some(Source::Ginrose | Source::Dev)) {
         let _ = std::fs::remove_file(hash_file());
     }
+    if source != Some(Source::Ginrose) {
+        let _ = std::fs::remove_file(tag_file());
+    }
+}
+
+/// The release tag of the ginrose-rosemary in Ginrose's folder, when it is
+/// one.
+pub fn installed_tag() -> Option<String> {
+    let bundled = paths::bundled_rosemary();
+    if !bundled.is_file() || kind_of(&bundled) != Source::Ginrose.label() {
+        return None;
+    }
+    let tag = std::fs::read_to_string(tag_file()).ok()?;
+    Some(tag.trim().to_string()).filter(|tag| !tag.is_empty())
 }
 
 /// Which Rosemary `path` is, as the launcher names it: "ginrose-rosemary",
@@ -175,24 +201,117 @@ fn version_line(text: &str) -> Option<String> {
     }
 }
 
-/// The tags this launcher's releases have: vAA.X.Y.Z for Ginrose,
-/// studio-vAA.X.Y.Z for Ginrose Studio.
-fn tag_prefix() -> &'static str {
-    if flavor::is_studio() { "studio-v" } else { "v" }
+/// A release of ginrose-rosemary.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Release {
+    pub tag: String,
+    /// The oldest launcher that runs it, when its notes name one.
+    pub needs: Option<String>,
 }
 
-/// The newest published release in `releases` whose tag is `prefix` and a
-/// version.
-fn latest_of<'a>(releases: &'a Value, prefix: &str) -> Option<&'a Value> {
-    releases.as_array()?.iter().find(|release| {
-        let published = !release["draft"].as_bool().unwrap_or(false)
-            && !release["prerelease"].as_bool().unwrap_or(false);
-        let tag = release["tag_name"].as_str().unwrap_or("");
-        published
-            && tag
-                .strip_prefix(prefix)
-                .is_some_and(|version| version.starts_with(|c: char| c.is_ascii_digit()))
+impl Release {
+    /// The version, as the tag has it after its prefix.
+    pub fn version(&self) -> &str {
+        self.tag.strip_prefix(TAG_PREFIX).unwrap_or(&self.tag)
+    }
+
+    /// Whether this launcher is new enough for it.
+    pub fn runs_here(&self) -> bool {
+        self.needs
+            .as_deref()
+            .is_none_or(|needs| !newer(needs, LAUNCHER_VERSION.trim()))
+    }
+}
+
+/// Whether version `a` is newer than `b`, number by number.
+fn newer(a: &str, b: &str) -> bool {
+    let numbers = |v: &str| {
+        v.split('.')
+            .map(|n| n.parse::<u32>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
+    numbers(a) > numbers(b)
+}
+
+/// The asset name of ginrose-rosemary for this CPU and system.
+fn ginrose_name() -> String {
+    format!("rosemary-ginrose-{ARCH}{SYSTEM}")
+}
+
+/// The version in the notes' line "Needs Ginrose <version> or later."
+fn needs_in(notes: &str) -> Option<String> {
+    notes.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("Needs Ginrose ")?;
+        rest.split_whitespace().next().map(str::to_string)
     })
+}
+
+/// The published releases in `answer` with a build for this system, newest
+/// first, each with what GitHub says of it.
+fn releases_in(answer: &Value) -> Vec<(Release, &Value)> {
+    let name = ginrose_name();
+    let mut found: Vec<(Release, &Value)> = answer
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|release| {
+            let published = !release["draft"].as_bool().unwrap_or(false)
+                && !release["prerelease"].as_bool().unwrap_or(false);
+            let tag = release["tag_name"].as_str()?;
+            let versioned = tag
+                .strip_prefix(TAG_PREFIX)
+                .is_some_and(|version| version.starts_with(|c: char| c.is_ascii_digit()));
+            let built = asset_url(release, |asset| asset == name).is_some();
+            (published && versioned && built).then(|| {
+                let needs = needs_in(release["body"].as_str().unwrap_or(""));
+                let tag = tag.to_string();
+                (Release { tag, needs }, release)
+            })
+        })
+        .collect();
+    found.sort_by(|(a, _), (b, _)| {
+        if newer(a.version(), b.version()) {
+            std::cmp::Ordering::Less
+        } else if newer(b.version(), a.version()) {
+            std::cmp::Ordering::Greater
+        } else {
+            std::cmp::Ordering::Equal
+        }
+    });
+    found
+}
+
+/// What GitHub's API answers at `url`.
+fn github_json(url: &str) -> Result<Value, String> {
+    roblox::download_agent()
+        .get(url)
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| format!("could not reach GitHub: {e}"))?
+        .body_mut()
+        .read_json()
+        .map_err(|e| e.to_string())
+}
+
+/// ginrose-rosemary's releases with a build for this system, newest first.
+pub fn releases() -> Result<Vec<Release>, String> {
+    let answer = github_json(GINROSE)?;
+    Ok(releases_in(&answer).into_iter().map(|(r, _)| r).collect())
+}
+
+/// The newer ginrose-rosemary to offer, when the one `config` runs is a
+/// download that follows the newest release. It asks GitHub, so it is for a
+/// thread.
+pub fn update(config: &Config) -> Option<Release> {
+    if !config.rosemary_version.is_empty() {
+        return None;
+    }
+    let path = config.rosemary_path()?;
+    if path != paths::bundled_rosemary() || kind_of(&path) != Source::Ginrose.label() {
+        return None;
+    }
+    let newest = releases().ok()?.into_iter().find(Release::runs_here)?;
+    (installed_tag().as_deref() != Some(newest.tag.as_str())).then_some(newest)
 }
 
 /// The first asset of `release` whose name `wanted` accepts.
@@ -219,35 +338,52 @@ fn is_current(kept: Option<&str>, remote: &str) -> bool {
 }
 
 /// `Ok` with the Rosemary's path, and whether it was already the current one
-/// (a dev build is only downloaded again when its hash changed).
-pub fn download(source: Source, progress: roblox::Progress) -> Result<(PathBuf, bool), String> {
+/// (ginrose-rosemary is only downloaded again when its hash changed).
+/// `version` is the ginrose-rosemary release to get, by tag; none gets the
+/// newest one this launcher runs.
+pub fn download(
+    source: Source,
+    version: Option<&str>,
+    progress: roblox::Progress,
+) -> Result<(PathBuf, bool), String> {
     // ginrose-rosemary is a plain binary, not an AppImage.
-    let ginrose_name = format!("rosemary-ginrose-{ARCH}{SYSTEM}");
+    let ginrose_name = ginrose_name();
     let (api, wanted, what) = match source {
         Source::Official => (OFFICIAL, format!("-{ARCH}.AppImage"), "Rosemary"),
         Source::Ginrose => (GINROSE, ginrose_name.clone(), "ginrose-rosemary"),
         Source::Dev => (DEV, ginrose_name.clone(), "ginrose-rosemary dev"),
     };
     let agent = roblox::download_agent();
-    progress(&format!("Looking up the latest {what}"), None);
-    let answer: Value = agent
-        .get(api)
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| format!("could not reach GitHub: {e}"))?
-        .body_mut()
-        .read_json()
-        .map_err(|e| e.to_string())?;
+    progress(&format!("Looking up {what}"), None);
+    let answer = github_json(api)?;
     let release = match source {
         Source::Official | Source::Dev => &answer,
-        // The Rosemary a launcher's own latest release came with.
-        Source::Ginrose => latest_of(&answer, tag_prefix())
-            .ok_or(format!("found no {} release", flavor::current().name()))?,
+        Source::Ginrose => {
+            let releases = releases_in(&answer);
+            let chosen = match version {
+                Some(tag) => releases.into_iter().find(|(r, _)| r.tag == tag),
+                None => releases.into_iter().find(|(r, _)| r.runs_here()),
+            };
+            match (chosen, version) {
+                (Some((_, release)), _) => release,
+                (None, Some(tag)) => {
+                    return Err(format!(
+                        "{tag} has no {ARCH}{SYSTEM_NAME} build, or is no longer released"
+                    ));
+                }
+                (None, None) => {
+                    return Err(format!(
+                        "found no {what} for {ARCH}{SYSTEM_NAME} that this {} runs; update it",
+                        flavor::current().name()
+                    ));
+                }
+            }
+        }
     };
     let tag = release["tag_name"].as_str().unwrap_or("latest").to_string();
     let url = match source {
-        Source::Dev => asset_url(release, |name| name == ginrose_name),
-        _ => asset_url(release, |name| name.ends_with(&wanted)),
+        Source::Official => asset_url(release, |name| name.ends_with(&wanted)),
+        _ => asset_url(release, |name| name == ginrose_name),
     }
     .ok_or(match source {
         Source::Dev => format!("{what} is not available for {ARCH}{SYSTEM_NAME} yet"),
@@ -255,9 +391,9 @@ pub fn download(source: Source, progress: roblox::Progress) -> Result<(PathBuf, 
     })?;
     let target = paths::bundled_rosemary();
     let mut expected = None;
-    if source == Source::Dev {
+    if source != Source::Official {
         let sums_url = asset_url(release, |name| name == "SHA256SUMS")
-            .ok_or("the dev build has no SHA256SUMS")?;
+            .ok_or(format!("{what} {tag} has no SHA256SUMS"))?;
         let sums = agent
             .get(&sums_url)
             .call()
@@ -269,9 +405,12 @@ pub fn download(source: Source, progress: roblox::Progress) -> Result<(PathBuf, 
             .ok_or_else(|| format!("SHA256SUMS has no line for {ginrose_name}"))?;
         let kept = std::fs::read_to_string(hash_file()).ok();
         if target.is_file()
-            && kind_of(&target) == Source::Dev.label()
+            && kind_of(&target) == source.label()
             && is_current(kept.as_deref(), &hash)
         {
+            if source == Source::Ginrose {
+                let _ = std::fs::write(tag_file(), &tag);
+            }
             return Ok((target, true));
         }
         expected = Some(hash);
@@ -323,8 +462,11 @@ pub fn download(source: Source, progress: roblox::Progress) -> Result<(PathBuf, 
         .map_err(|e| e.to_string())?;
     std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
     set_source(source.name());
-    if source == Source::Dev {
+    if source != Source::Official {
         let _ = std::fs::write(hash_file(), &actual);
+    }
+    if source == Source::Ginrose {
+        let _ = std::fs::write(tag_file(), &tag);
     }
     Ok((target, false))
 }
@@ -334,18 +476,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn picks_the_newest_published_release_of_its_own_kind() {
-        let releases = serde_json::json!([
-            { "tag_name": "studio-v26.0.7.0", "draft": true, "prerelease": false },
-            { "tag_name": "v26.0.7.0", "draft": false, "prerelease": true },
-            { "tag_name": "studio-v26.0.6.0", "draft": false, "prerelease": false },
-            { "tag_name": "dev-production", "draft": false, "prerelease": false },
-            { "tag_name": "v26.0.5.1", "draft": false, "prerelease": false },
+    fn lists_the_published_releases_built_for_this_system_newest_first() {
+        let built = serde_json::json!([{ "name": ginrose_name(), "browser_download_url": "u" }]);
+        let release = |tag: &str, draft: bool, prerelease: bool, assets: &Value| {
+            serde_json::json!({ "tag_name": tag, "draft": draft, "prerelease": prerelease,
+                "assets": assets, "body": "Needs Ginrose 99.0.0.0 or later." })
+        };
+        let none = serde_json::json!([]);
+        let answer = serde_json::json!([
+            release("ginrose-26.1.2.0", true, false, &built),
+            release("ginrose-26.1.1.10", false, false, &built),
+            release("dev-production", false, true, &built),
+            release("ginrose-26.1.3.0", false, false, &none),
+            release("ginrose-26.1.1.9", false, false, &built),
+            release("v26.1.1.1", false, false, &built),
         ]);
-        let tag = |prefix| latest_of(&releases, prefix).map(|r| r["tag_name"].as_str().unwrap());
-        assert_eq!(tag("v"), Some("v26.0.5.1"));
-        assert_eq!(tag("studio-v"), Some("studio-v26.0.6.0"));
-        assert_eq!(latest_of(&serde_json::json!([]), "v"), None);
+        let tags: Vec<String> = releases_in(&answer)
+            .into_iter()
+            .map(|(r, _)| r.tag)
+            .collect();
+        assert_eq!(tags, ["ginrose-26.1.1.10", "ginrose-26.1.1.9"]);
+        assert!(releases_in(&serde_json::json!([])).is_empty());
+    }
+
+    #[test]
+    fn a_release_that_needs_a_newer_launcher_does_not_run_here() {
+        let needing = |needs: Option<&str>| Release {
+            tag: "ginrose-26.1.2.0".into(),
+            needs: needs.map(str::to_string),
+        };
+        assert!(needing(None).runs_here());
+        assert!(needing(Some(LAUNCHER_VERSION.trim())).runs_here());
+        assert!(needing(Some("26.0.0.0")).runs_here());
+        assert!(!needing(Some("99.0.0.0")).runs_here());
+        assert_eq!(needing(None).version(), "26.1.2.0");
+        assert_eq!(
+            needs_in("Fixes.\n\nNeeds Ginrose 26.1.3.0 or later.\n").as_deref(),
+            Some("26.1.3.0")
+        );
+        assert_eq!(needs_in("Fixes."), None);
+        assert!(newer("26.1.10.0", "26.1.9.0"));
+        assert!(!newer("26.1.9.0", "26.1.9.0"));
     }
 
     #[test]

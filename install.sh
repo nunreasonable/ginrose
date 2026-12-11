@@ -111,6 +111,8 @@ if [ "$with_rosemary" = 1 ]; then
     curl -fL --progress-bar "$url" -o "$DATA_DIR/rosemary/rosemary.new"
     chmod 755 "$DATA_DIR/rosemary/rosemary.new"
     mv -f "$DATA_DIR/rosemary/rosemary.new" "$DATA_DIR/rosemary/rosemary"
+    # The launcher then offers each new ginrose-rosemary release.
+    printf ginrose-rosemary > "$DATA_DIR/rosemary/source"
 fi
 
 "$BIN_DIR/$name" install-desktop

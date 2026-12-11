@@ -146,6 +146,13 @@ and the Debian and RPM packages are built for it too (`_arm64.deb`,
 Arch Linux has no aarch64 build. They are built on GitHub's ARM machines and
 have not been tried on ARM hardware yet.
 
+A native install downloads ginrose-rosemary in **System**, from its own
+[releases](https://github.com/nunreasonable/ginrose-rosemary/releases): a
+Rosemary fix comes out without a new Ginrose. Pick **Newest** to be offered
+each new release as the launcher opens, or a version to keep it. A release
+that needs a newer Ginrose says so in the list. The Flatpak runs the Rosemary
+it comes with.
+
 [`packaging/`](packaging) also has recipes that build from source for Arch,
 Fedora and openSUSE, NixOS and Gentoo. See
 [packaging/README.md](packaging/README.md) for what each one needs.

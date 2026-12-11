@@ -327,6 +327,7 @@ pub fn main_window(app: &adw::Application) {
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&toasts));
+    system::offer_update(&config, &toasts);
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Ginrose")

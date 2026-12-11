@@ -63,6 +63,89 @@ fn describe_rosemary(row: &adw::ActionRow, config: &Config) {
     );
 }
 
+/// The ginrose-rosemary release to download: the newest, or one kept, as
+/// `config` has it. The releases are looked up on a thread.
+fn version_row(config: &Shared) -> adw::ComboRow {
+    const NEWEST: &str = "Newest";
+    let row = adw::ComboRow::builder()
+        .title("Version")
+        .subtitle("Looking up the releases")
+        .model(&gtk::StringList::new(&[NEWEST]))
+        .build();
+    let config = config.clone();
+    let filled = row.clone();
+    on_thread(rosemary::releases, move |found| {
+        let releases = match found {
+            Ok(releases) => releases,
+            Err(e) => {
+                filled.set_subtitle(&e);
+                return;
+            }
+        };
+        let newest = releases.iter().find(|r| r.runs_here());
+        let mut labels = vec![match newest {
+            Some(release) => format!("{NEWEST} ({})", release.version()),
+            None => NEWEST.to_string(),
+        }];
+        labels.extend(releases.iter().map(|release| match &release.needs {
+            Some(needs) if !release.runs_here() => {
+                format!("{} (needs Ginrose {needs})", release.version())
+            }
+            _ => release.version().to_string(),
+        }));
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+        filled.set_model(Some(&gtk::StringList::new(&labels)));
+        let kept = config.borrow().rosemary_version.clone();
+        let selected = releases
+            .iter()
+            .position(|r| r.tag == kept)
+            .map_or(0, |i| i + 1);
+        filled.set_selected(selected as u32);
+        filled.set_subtitle("Newest updates when a release comes out; a version picked stays");
+        filled.connect_selected_notify(move |row| {
+            let index = row.selected() as usize;
+            config.borrow_mut().rosemary_version = match index {
+                0 => String::new(),
+                _ => releases[index - 1].tag.clone(),
+            };
+            save(&config);
+        });
+    });
+    row
+}
+
+/// Offer, in a toast, the newer ginrose-rosemary when the one in use follows
+/// the newest release.
+pub fn offer_update(config: &Shared, toasts: &adw::ToastOverlay) {
+    let snapshot = config.borrow().clone();
+    let toasts = toasts.clone();
+    on_thread(
+        move || rosemary::update(&snapshot),
+        move |found| {
+            let Some(release) = found else { return };
+            let toast = adw::Toast::builder()
+                .title(format!("ginrose-rosemary {} is out", release.version()))
+                .button_label("Update")
+                .timeout(0)
+                .build();
+            let shown = toasts.clone();
+            toast.connect_button_clicked(move |_| {
+                let (shown, tag) = (shown.clone(), release.tag.clone());
+                on_thread(
+                    move || rosemary::download(Source::Ginrose, Some(&tag), &|_, _| {}),
+                    move |result| {
+                        shown.add_toast(adw::Toast::new(&match result {
+                            Ok(_) => "ginrose-rosemary is up to date".to_string(),
+                            Err(e) => format!("Could not update ginrose-rosemary: {e}"),
+                        }));
+                    },
+                );
+            });
+            toasts.add_toast(toast);
+        },
+    );
+}
+
 fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
     let group = group("Rosemary", "What runs the Mac client on this system");
     let in_use = adw::ActionRow::builder()
@@ -87,6 +170,7 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
     let labels: Vec<&str> = sources.iter().map(|s| source_label(*s)).collect();
     let selected = sources.iter().position(|s| *s == current).unwrap_or(0);
     let (download_row, download) = button_row("Download or update", "", "Download");
+    let version = version_row(config);
     let path = adw::EntryRow::builder()
         .title("Rosemary binary")
         .text(&config.borrow().rosemary)
@@ -145,16 +229,18 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
     // Custom shows the file rows; a download source, its button.
     let show = {
         let (download_row, path, butter) = (download_row.clone(), path.clone(), butter.clone());
+        let version = version.clone();
         let sources = sources.clone();
         move |index: u32| {
             let source = sources[index as usize];
             download_row.set_visible(source.is_some());
+            version.set_visible(source == Some(Source::Ginrose));
             path.set_visible(source.is_none());
             if let Some(butter) = &butter {
                 butter.set_visible(source.is_none());
             }
             download_row.set_subtitle(match source {
-                Some(Source::Ginrose) => "From Ginrose's latest release",
+                Some(Source::Ginrose) => "From ginrose-rosemary's releases, the version above",
                 Some(Source::Dev) => {
                     "Follows the dev_production branch: newer fixes, and it may break. Press Download to update it. To go back, pick ginrose-rosemary"
                 }
@@ -192,12 +278,14 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
                 return;
             };
             button.set_sensitive(false);
+            let kept = config.borrow().rosemary_version.clone();
+            let version = (source == Source::Ginrose && !kept.is_empty()).then_some(kept);
             let (button, config, in_use, line_done) =
                 (button.clone(), config.clone(), in_use.clone(), line.clone());
             in_background(
                 &bar,
                 &line,
-                move |progress| rosemary::download(source, progress),
+                move |progress| rosemary::download(source, version.as_deref(), progress),
                 move |result| {
                     button.set_sensitive(true);
                     match result {
@@ -218,6 +306,7 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
         });
     }
     group.add(&source_row);
+    group.add(&version);
     group.add(&download_row);
     group.add(&path);
     if let Some(butter) = &butter {
