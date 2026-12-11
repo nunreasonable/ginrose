@@ -373,6 +373,10 @@ pub const SWITCH_TEXT: [(&str, &str); crate::config::SWITCHES.len()] = [
         "Symbol keys follow the keyboard layout",
         "The key that types / opens the chat, as ABNT2's beside Right Shift. Off, keys go by their place, as on a Mac: on ABNT2 that is ;. ginrose-rosemary built after December 9, 2026 only",
     ),
+    (
+        "More stack for web windows",
+        "Opens each web window, such as a sign-in page, with more room for its GPU setup. For a web window that crashes as it opens. ginrose-rosemary built after December 11, 2026 only",
+    ),
 ];
 
 /// The switch for one of [`crate::config::SWITCHES`].

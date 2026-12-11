@@ -46,6 +46,8 @@ pub struct Config {
     pub fast_shader_math: bool,
     /// `ROSEMARY_SYMBOLS_BY_LAYOUT`.
     pub symbols_by_layout: bool,
+    /// `ROSEMARY_WEBKIT_LARGE_STACK`.
+    pub webkit_large_stack: bool,
     /// `ROSEMARY_CONTROL_EDIT_KEYS`: Control-C/V/X/A/Z act as Command.
     pub control_edit_keys: bool,
     /// Keep a video wallpaper paused while Roblox runs, through mpvpaper's
@@ -105,6 +107,7 @@ impl Config {
             performance_cores: false,
             fast_shader_math: false,
             symbols_by_layout: false,
+            webkit_large_stack: false,
             control_edit_keys: true,
             pause_wallpaper: true,
             auto_update: true,
@@ -199,7 +202,7 @@ pub struct Profile {
 
 /// The Rosemary settings Ginrose has a switch for: the variable and the value
 /// an on switch gives it. Ginrose before 26.1 kept them in `extra_env`.
-pub const SWITCHES: [(&str, &str); 8] = [
+pub const SWITCHES: [(&str, &str); 9] = [
     ("ROSEMARY_ULOCK_SPINS", "10000"),
     ("ROSEMARY_PLAIN_CTRL_CLICK", "1"),
     ("ROSEMARY_CONFINE_POINTER", "1"),
@@ -208,6 +211,7 @@ pub const SWITCHES: [(&str, &str); 8] = [
     ("ROSEMARY_PIN_PERFORMANCE_CORES", "1"),
     ("ROSEMARY_METAL_MAP_MIX_TO_FMIX", "1"),
     ("ROSEMARY_SYMBOLS_BY_LAYOUT", "1"),
+    ("ROSEMARY_WEBKIT_LARGE_STACK", "1"),
 ];
 
 impl Config {
@@ -231,6 +235,7 @@ impl Config {
             self.performance_cores,
             self.fast_shader_math,
             self.symbols_by_layout,
+            self.webkit_large_stack,
         ]
     }
 
@@ -244,6 +249,7 @@ impl Config {
             &mut self.performance_cores,
             &mut self.fast_shader_math,
             &mut self.symbols_by_layout,
+            &mut self.webkit_large_stack,
         ]
     }
 
@@ -471,7 +477,7 @@ mod tests {
         assert_eq!(config.frame_cap, 240);
         assert_eq!(
             config.switches(),
-            [true, false, true, false, false, false, false, false]
+            [true, false, true, false, false, false, false, false, false]
         );
         // A value the switch does not set stays the user's own.
         assert_eq!(config.extra_env.len(), 2);
