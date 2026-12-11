@@ -133,7 +133,7 @@ pub fn page(config: &Shared) -> gtk::Widget {
             save(&shared);
         },
     ));
-    for index in [0, 5, 6, 4] {
+    for index in [0, 5, 6, 4, 9] {
         performance.add(&rosemary_switch(config, index));
     }
     page.add(&performance);

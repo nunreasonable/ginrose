@@ -377,6 +377,10 @@ pub const SWITCH_TEXT: [(&str, &str); crate::config::SWITCHES.len()] = [
         "More stack for web windows",
         "Opens each web window, such as a sign-in page, with more room for its GPU setup. For a web window that crashes as it opens. ginrose-rosemary built after December 11, 2026 only",
     ),
+    (
+        "Fewer retains on the Metal thread (experimental)",
+        "With Metal on its own thread, skips retaining what a draw names again. Halves that work but has not made a game faster yet. ginrose-rosemary built after December 11, 2026 only",
+    ),
 ];
 
 /// The switch for one of [`crate::config::SWITCHES`].
