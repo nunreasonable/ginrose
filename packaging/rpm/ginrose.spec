@@ -7,7 +7,7 @@
 %global debug_package %{nil}
 
 Name:           ginrose
-Version:        26.1.1.0
+Version:        26.1.1.1
 Release:        1%{?dist}
 Summary:        Roblox launcher for Linux, built around Rosemary
 # Ginrose is GPL-3.0-or-later; the rest are the statically linked crates'.
@@ -101,6 +101,12 @@ rm -r %{buildroot}%{_datadir}/licenses
 %{_datadir}/metainfo/me.daeese.apps.ginrose.studio.metainfo.xml
 
 %changelog
+* Fri Dec 11 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.1.1-1
+- A December look with snow
+- Translating Metal on its own thread is faster with this ginrose-rosemary
+- The Nix package runs the Rosemary it builds, and a Rosemary that cannot start says so
+- Switches for more stack in web windows and fewer retains on the Metal thread
+
 * Wed Dec 09 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.1.0-1
 - Rose briar background and dark colors; Ginrose Studio in azure
 - The dev build of ginrose-rosemary as a Rosemary source
