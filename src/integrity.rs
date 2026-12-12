@@ -903,6 +903,7 @@ pub fn loads_code(name: &str) -> bool {
 const USER_ROSEMARY: &[&str] = &[
     "ROSEMARY_AOT_BACKGROUND",
     "ROSEMARY_AOT_CACHE_KEEP",
+    "ROSEMARY_AUDIO_INPUT",
     "ROSEMARY_COMMAND_KEY",
     "ROSEMARY_CONFINE_POINTER",
     "ROSEMARY_CONTROL_EDIT_KEYS",

@@ -14,6 +14,7 @@ mod hud;
 mod integrity;
 mod launch;
 mod machine;
+mod microphone;
 mod overlay;
 mod paths;
 mod presence;

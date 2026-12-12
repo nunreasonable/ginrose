@@ -256,6 +256,7 @@ fn environment(config: &Config, command: &mut Command) {
         command.env("SDL_VIDEO_DRIVER", "wayland");
     }
     crate::gpu::environment(&config.gpu, command);
+    crate::microphone::environment(&config.microphone, command);
     for ((name, value), on) in crate::config::SWITCHES.iter().zip(config.switches()) {
         if on {
             command.env(name, value);

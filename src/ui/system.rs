@@ -453,12 +453,40 @@ fn input_group(config: &Shared) -> adw::PreferencesGroup {
             save(&shared);
         },
     ));
+    group.add(&microphone_row(config));
     // In Studio Control-click adds to a selection, as Command-click on a Mac.
     let first = if studio { 2 } else { 1 };
     for index in (first..4).chain([7, 8]) {
         group.add(&rosemary_switch(config, index));
     }
     group
+}
+
+/// "System default", then each microphone SDL lists. A saved one that is not
+/// there now stays listed, so it is not lost.
+fn microphone_row(config: &Shared) -> adw::ComboRow {
+    let saved = config.borrow().microphone.clone();
+    let mut names = vec![String::new()];
+    names.extend(crate::microphone::list());
+    let mut items: Vec<String> = names.clone();
+    items[0] = "System default".into();
+    if !names.contains(&saved) {
+        items.push(format!("{saved} (not found)"));
+        names.push(saved.clone());
+    }
+    let items: Vec<&str> = items.iter().map(String::as_str).collect();
+    let selected = names.iter().position(|name| *name == saved).unwrap_or(0) as u32;
+    let shared = config.clone();
+    combo_row(
+        "Microphone",
+        "For a default that Roblox does not find, such as a noise filter: choose the microphone the filter reads from. ginrose-rosemary built after December 12, 2026 only",
+        &items,
+        selected,
+        move |i| {
+            shared.borrow_mut().microphone = names[i as usize].clone();
+            save(&shared);
+        },
+    )
 }
 
 fn machine_group(config: &Shared) -> adw::PreferencesGroup {

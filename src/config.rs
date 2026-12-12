@@ -33,6 +33,9 @@ pub struct Config {
     /// What Ginrose before 26.1 had instead of `gpu`: limit Vulkan to the
     /// NVIDIA driver. Read once, into `gpu`; see [`Config::migrate`].
     pub nvidia_only: bool,
+    /// The microphone Roblox records from, by the name SDL gives it. Empty
+    /// leaves it to SDL; see [`crate::microphone`].
+    pub microphone: String,
     /// `ROSEMARY_ULOCK_SPINS`; this and the four after it are [`SWITCHES`].
     pub longer_spin: bool,
     /// `ROSEMARY_PLAIN_CTRL_CLICK`.
@@ -109,6 +112,7 @@ impl Config {
             mangohud: false,
             gpu: String::new(),
             nvidia_only: false,
+            microphone: String::new(),
             longer_spin: false,
             ctrl_click_left: false,
             confine_pointer: false,
