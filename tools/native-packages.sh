@@ -28,7 +28,7 @@ reproducible_tar() {
 }
 
 deb() {
-    name=$1 root=$2 section=$3 suggests=$4 summary=$5 description=$6
+    name=$1 root=$2 section=$3 recommends=$4 summary=$5 description=$6
     out="dist/${name}_${version}_$debian_arch.deb"
     control="$work/$name-control"
     data="$work/$name-deb"
@@ -46,8 +46,7 @@ Architecture: $debian_arch
 Maintainer: $maintainer
 Installed-Size: $(du -sk --apparent-size "$data" | cut -f1)
 Depends: libc6 (>= 2.39), libgcc-s1, libglib2.0-0t64 | libglib2.0-0, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.6)
-Recommends: xdg-utils
-Suggests: $suggests
+Recommends: xdg-utils, $recommends
 Section: $section
 Priority: optional
 Homepage: $homepage
@@ -125,7 +124,7 @@ for name in ginrose ginrose-studio; do
         ginrose)
             summary="Roblox launcher for Linux, built around Rosemary"
             section=games
-            suggests="libsdl3-0 (>= 3.4), libopenal1, libvulkan1"
+            recommends="libsdl3-0 (>= 3.4), libopenal1, libvulkan1"
             text="Ginrose runs the official macOS Roblox client on Linux through Rosemary,
 a macOS compatibility layer. It downloads the client straight from Roblox,
 keeps it up to date, sets it up to run well and shows what you are playing
@@ -136,7 +135,7 @@ or downloads one in its setup."
         ginrose-studio)
             summary="Roblox Studio launcher for Linux, built around Rosemary"
             section=devel
-            suggests="libsdl3-0 (>= 3.4), libopenal1, libvulkan1, libwebkitgtk-6.0-4, glib-networking"
+            recommends="libsdl3-0 (>= 3.4), libopenal1, libvulkan1, libwebkitgtk-6.0-4, glib-networking"
             text="Ginrose Studio runs the official macOS Roblox Studio on Linux through
 Rosemary. It downloads Studio straight from Roblox, keeps it up to date, and
 lets you set any FastFlag, environment variable or Rosemary build. Rosemary
@@ -145,7 +144,9 @@ one in its setup."
             ;;
     esac
     # A Debian description's lines start with a space; "." stands for a blank one.
-    deb "$name" "$root" "$section" "$suggests" "$summary" "$(printf '%s\n' "$text" | sed 's/^/ /')"
+    # Recommends, not Depends: apt installs these by default but still installs Ginrose
+    # where they are missing, such as SDL3 on Ubuntu 24.04.
+    deb "$name" "$root" "$section" "$recommends" "$summary" "$(printf '%s\n' "$text" | sed 's/^/ /')"
     rpm_package "$name" "$root" "$summary" "$text"
 done
 done
