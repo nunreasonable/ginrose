@@ -179,7 +179,7 @@ fn hud_group(config: &Shared) -> adw::PreferencesGroup {
     let shared = config.clone();
     group.add(&switch_row(
         "Show the performance panel",
-        "",
+        "Shift + F12 hides or shows it in game",
         c.perf_hud,
         move |on| {
             shared.borrow_mut().perf_hud = on;
