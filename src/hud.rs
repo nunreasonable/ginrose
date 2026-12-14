@@ -38,6 +38,9 @@ const PADDING: f64 = 12.0;
 const GRAPH_HEIGHT: f64 = 36.0;
 const GRAPH_GAP: f64 = 6.0;
 const RADIUS: f64 = 10.0;
+/// The launcher's logo, left of the readings.
+const LOGO: f64 = 30.0;
+const LOGO_GAP: f64 = 12.0;
 const LABEL_SIZE: f64 = 10.0;
 const VALUE_SIZE: f64 = 15.0;
 const PLATE: (f64, f64, f64) = (0.08, 0.08, 0.11);
@@ -498,13 +501,59 @@ fn rounded(context: &cairo::Context, width: f64, height: f64) {
     context.close_path();
 }
 
+/// The logo the launcher shows now, as for its own window.
+fn logo_png() -> &'static [u8] {
+    match crate::flavor::is_studio() {
+        true => include_bytes!("../assets/studio-icons/64.png"),
+        false if crate::ui::theme::december() => include_bytes!("../assets/ginrose-december.png"),
+        false => include_bytes!("../assets/icons/64.png"),
+    }
+}
+
+/// `png` as a cairo surface, whose pixels are premultiplied.
+fn logo_surface(png: &[u8]) -> Option<cairo::ImageSurface> {
+    let (width, height, rgba) = crate::overlay::png::decode(png).ok()?;
+    let mut surface =
+        cairo::ImageSurface::create(cairo::Format::ARgb32, width as i32, height as i32).ok()?;
+    let stride = surface.stride() as usize;
+    {
+        let mut data = surface.data().ok()?;
+        for (y, row) in rgba.chunks_exact(width as usize * 4).enumerate() {
+            for (x, &[red, green, blue, alpha]) in row.as_chunks::<4>().0.iter().enumerate() {
+                let times = |channel: u8| (u32::from(channel) * u32::from(alpha) / 255) as u8;
+                let word = u32::from(alpha) << 24
+                    | u32::from(times(red)) << 16
+                    | u32::from(times(green)) << 8
+                    | u32::from(times(blue));
+                let at = y * stride + x * 4;
+                data[at..at + 4].copy_from_slice(&word.to_ne_bytes());
+            }
+        }
+    }
+    surface.mark_dirty();
+    Some(surface)
+}
+
+/// The graph's top: a little over most of the history, so one spike, such as
+/// the menu's while a place loads, does not flatten the rest for 30 seconds.
+fn graph_scale(history: &VecDeque<f64>) -> f64 {
+    let mut sorted: Vec<f64> = history.iter().copied().collect();
+    sorted.sort_by(f64::total_cmp);
+    let typical = sorted
+        .get(sorted.len() * 9 / 10)
+        .copied()
+        .unwrap_or_default();
+    typical.max(60.0) * 1.15
+}
+
 /// The panel as an RGB_ALPHA PAM: a grid of readings over the frame rate
 /// graph, on an opaque plate, since Rosemary copies pixels without blending.
 fn draw(sample: &Sample, history: &VecDeque<f64>) -> Option<Vec<u8>> {
     let cells = sample.cells();
     let rows = cells.len().div_ceil(COLUMNS).max(1);
     let columns = cells.len().clamp(1, COLUMNS);
-    let width = (2.0 * PADDING + columns as f64 * CELL_WIDTH).ceil();
+    let cells_left = PADDING + LOGO + LOGO_GAP;
+    let width = (cells_left + PADDING + columns as f64 * CELL_WIDTH).ceil();
     let graph_top = PADDING + rows as f64 * CELL_HEIGHT + GRAPH_GAP;
     let height = (graph_top + GRAPH_HEIGHT + PADDING).ceil();
     let accent = crate::ui::theme::accent_rgb();
@@ -517,8 +566,21 @@ fn draw(sample: &Sample, history: &VecDeque<f64>) -> Option<Vec<u8>> {
         context.set_source_rgb(PLATE.0, PLATE.1, PLATE.2);
         context.fill().ok()?;
 
+        if let Some(logo) = logo_surface(logo_png()) {
+            context.save().ok()?;
+            context.translate(PADDING, PADDING);
+            context.scale(
+                LOGO / f64::from(logo.width()),
+                LOGO / f64::from(logo.height()),
+            );
+            context.set_source_surface(&logo, 0.0, 0.0).ok()?;
+            context.source().set_filter(cairo::Filter::Best);
+            context.paint().ok()?;
+            context.restore().ok()?;
+        }
+
         for (index, (label, value)) in cells.iter().enumerate() {
-            let x = PADDING + (index % COLUMNS) as f64 * CELL_WIDTH;
+            let x = cells_left + (index % COLUMNS) as f64 * CELL_WIDTH;
             let y = PADDING + (index / COLUMNS) as f64 * CELL_HEIGHT;
             context.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
             context.set_font_size(LABEL_SIZE);
@@ -542,7 +604,7 @@ fn draw(sample: &Sample, history: &VecDeque<f64>) -> Option<Vec<u8>> {
             context.line_to(right, y);
         }
         context.stroke().ok()?;
-        let peak = history.iter().copied().fold(60.0_f64, f64::max) * 1.1;
+        let peak = graph_scale(history);
         if history.len() > 1 {
             let step = (right - left) / (HISTORY - 1) as f64;
             let start = right - step * (history.len() - 1) as f64;
@@ -627,6 +689,20 @@ mod tests {
                 ("VRAM", "2777 MiB".to_string())
             ]
         );
+    }
+
+    #[test]
+    fn one_spike_does_not_set_the_graph_scale() {
+        let mut history: VecDeque<f64> = std::iter::repeat_n(100.0, HISTORY - 1).collect();
+        history.push_front(1300.0);
+        assert!((graph_scale(&history) - 115.0).abs() < 1e-9);
+        assert!((graph_scale(&VecDeque::new()) - 69.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_logo_decodes_at_its_size() {
+        let logo = logo_surface(include_bytes!("../assets/icons/64.png")).expect("a logo");
+        assert_eq!((logo.width(), logo.height()), (64, 64));
     }
 
     #[test]

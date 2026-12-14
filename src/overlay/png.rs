@@ -172,7 +172,7 @@ fn walk(bytes: &[u8]) -> Check<(u32, u32)> {
 }
 
 /// Decode to 8-bit RGBA.
-fn decode(bytes: &[u8]) -> Check<(u32, u32, Vec<u8>)> {
+pub(crate) fn decode(bytes: &[u8]) -> Check<(u32, u32, Vec<u8>)> {
     let mut decoder = png::Decoder::new_with_limits(
         std::io::Cursor::new(bytes),
         png::Limits { bytes: 256 << 20 },

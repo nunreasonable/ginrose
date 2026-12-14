@@ -22,7 +22,7 @@ mod font;
 mod jpeg;
 mod ogg;
 mod play;
-mod png;
+pub(crate) mod png;
 mod suspicious;
 
 use std::collections::BTreeMap;
