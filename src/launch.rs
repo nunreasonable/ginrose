@@ -275,6 +275,7 @@ fn environment(config: &Config, command: &mut Command) {
     if !studio {
         crate::region::environment(config, command);
     }
+    crate::hud::environment(config, command);
     if paths::in_flatpak() {
         // Matches the client entry the package exports, for the window's icon.
         command.env("SDL_APP_ID", flavor::current().client_id());
@@ -388,6 +389,7 @@ pub fn spawn(config: &Config, prepared: &Prepared, uri: Option<&str>) -> Result<
     if config.gamemode {
         register_with_gamemode(child.id());
     }
+    crate::hud::start(config, child.id());
     Ok(Launched {
         child,
         log: path,

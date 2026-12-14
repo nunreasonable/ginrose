@@ -49,6 +49,14 @@ fn background() -> &'static [u8] {
     }
 }
 
+/// The accent as red, green and blue from 0 to 1, for drawing.
+pub fn accent_rgb() -> (f64, f64, f64) {
+    let hex = theme().accent.trim_start_matches('#');
+    let channel =
+        |at: usize| f64::from(u8::from_str_radix(&hex[at..at + 2], 16).unwrap_or_default()) / 255.0;
+    (channel(0), channel(2), channel(4))
+}
+
 fn theme() -> &'static Theme {
     match flavor::is_studio() {
         true => &STUDIO,

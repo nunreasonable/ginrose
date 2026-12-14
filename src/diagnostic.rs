@@ -127,7 +127,7 @@ fn settings(config: &Config, lines: &mut Vec<String>) {
         }
     ));
     lines.push(format!(
-        "options:  gamemode {}, mangohud {}, control keys {}, auto update {}, overlay {}, discord {}, region {}",
+        "options:  gamemode {}, mangohud {}, control keys {}, auto update {}, overlay {}, discord {}, region {}, performance panel {}",
         on_off(config.gamemode),
         on_off(config.mangohud),
         on_off(config.control_edit_keys),
@@ -135,6 +135,7 @@ fn settings(config: &Config, lines: &mut Vec<String>) {
         on_off(config.overlay_enabled),
         on_off(config.discord.enabled),
         on_off(config.region_badge),
+        on_off(config.perf_hud),
     ));
     let switches: Vec<&str> = SWITCHES
         .iter()

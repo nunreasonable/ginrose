@@ -76,6 +76,10 @@ pub struct Config {
     pub region_badge: bool,
     /// Where: one of `region::POSITIONS`.
     pub region_position: String,
+    /// Show the performance panel over the game (`hud`).
+    pub perf_hud: bool,
+    /// Where: one of `hud::POSITIONS`.
+    pub perf_hud_position: String,
     /// The first-run setup has been through to the end.
     pub setup_done: bool,
     /// Replace some of Roblox's files with the checked ones from
@@ -126,6 +130,8 @@ impl Config {
             launch_wrapper: Vec::new(),
             region_badge: false,
             region_position: crate::region::DEFAULT_POSITION.to_string(),
+            perf_hud: false,
+            perf_hud_position: crate::hud::DEFAULT_POSITION.to_string(),
             setup_done: false,
             overlay_enabled: false,
         };

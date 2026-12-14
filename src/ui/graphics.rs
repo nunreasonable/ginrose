@@ -137,6 +137,7 @@ pub fn page(config: &Shared) -> gtk::Widget {
         performance.add(&rosemary_switch(config, index));
     }
     page.add(&performance);
+    page.add(&hud_group(config));
     page.upcast()
 }
 
@@ -166,6 +167,37 @@ fn game_frames(config: &Shared, display: &adw::PreferencesGroup) {
             save(&shared);
         },
     ));
+}
+
+/// Ginrose's own performance panel over the game, which needs ginrose-rosemary.
+fn hud_group(config: &Shared) -> adw::PreferencesGroup {
+    let c = config.borrow().clone();
+    let group = group(
+        "Performance panel",
+        "Frame rate, frame times, Roblox's CPU and memory, and the GPU's load, memory and temperature over the game, with the last 30 seconds of frame rate. Works with ginrose-rosemary",
+    );
+    let shared = config.clone();
+    group.add(&switch_row(
+        "Show the performance panel",
+        "",
+        c.perf_hud,
+        move |on| {
+            shared.borrow_mut().perf_hud = on;
+            save(&shared);
+        },
+    ));
+    let shared = config.clone();
+    group.add(&combo_row(
+        "Position",
+        "",
+        &crate::hud::POSITIONS.map(|(_, label)| label),
+        crate::hud::position_index(&c.perf_hud_position),
+        move |index| {
+            shared.borrow_mut().perf_hud_position = crate::hud::position_name(index).to_string();
+            save(&shared);
+        },
+    ));
+    group
 }
 
 #[cfg(test)]

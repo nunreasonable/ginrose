@@ -10,6 +10,7 @@ mod discord;
 mod flags;
 mod flavor;
 mod gpu;
+mod hud;
 mod integrity;
 mod launch;
 mod machine;
