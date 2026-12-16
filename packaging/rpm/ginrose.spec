@@ -7,7 +7,7 @@
 %global debug_package %{nil}
 
 Name:           ginrose
-Version:        26.1.3.0
+Version:        26.1.3.1
 Release:        1%{?dist}
 Summary:        Roblox launcher for Linux, built around Rosemary
 # Ginrose is GPL-3.0-or-later; the rest are the statically linked crates'.
@@ -101,6 +101,10 @@ rm -r %{buildroot}%{_datadir}/licenses
 %{_datadir}/metainfo/me.daeese.apps.ginrose.studio.metainfo.xml
 
 %changelog
+* Tue Dec 15 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.3.1-1
+- An Uninstall button in System that removes Ginrose and everything it saved
+- ginrose-rosemary 26.1.3.1
+
 * Mon Dec 14 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.3.0-1
 - A performance panel over the game, hidden or shown with Shift + F12
 - The Debian packages recommend SDL3, OpenAL and Vulkan
