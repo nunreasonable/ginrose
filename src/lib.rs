@@ -26,6 +26,7 @@ mod setup;
 mod studio;
 mod studio_ui;
 mod ui;
+mod uninstall;
 
 pub use flavor::Flavor;
 

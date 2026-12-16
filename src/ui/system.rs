@@ -506,10 +506,10 @@ fn help_group(
     }
     group.add(&file_row);
     let (setup_row, setup) = button_row("Setup", "Go through the first-run setup again", "Run");
-    let app = app.clone();
+    let setup_app = app.clone();
     setup.connect_clicked(move |button| {
-        let next = app.clone();
-        crate::setup::window(&app, move || match flavor::is_studio() {
+        let next = setup_app.clone();
+        crate::setup::window(&setup_app, move || match flavor::is_studio() {
             true => crate::studio_ui::main_window(&next),
             false => super::main_window(&next),
         });
@@ -518,7 +518,88 @@ fn help_group(
         }
     });
     group.add(&setup_row);
+    group.add(&uninstall_row(toasts, app));
     group
+}
+
+/// Remove this app from the account, after asking.
+fn uninstall_row(toasts: &adw::ToastOverlay, app: &adw::Application) -> adw::ActionRow {
+    let flavor = flavor::current();
+    let (row, button) = button_row(
+        "Uninstall",
+        &format!(
+            "Remove {} and everything it downloaded or saved",
+            flavor.name()
+        ),
+        "Uninstall",
+    );
+    button.add_css_class("destructive-action");
+    let (toasts, app) = (toasts.clone(), app.clone());
+    button.connect_clicked(move |button| {
+        let client = flavor.client();
+        let dialog = adw::AlertDialog::new(
+            Some(&format!("Uninstall {}?", flavor.name())),
+            Some(&format!(
+                "{client} closes if it is open. {client}, the prefix with every file in it, \
+                 the settings, the logs and the menu entries are deleted. This cannot be undone."
+            )),
+        );
+        dialog.add_responses(&[("cancel", "Cancel"), ("uninstall", "Uninstall")]);
+        dialog.set_response_appearance("uninstall", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        let (asked, toasts, app) = (button.clone(), toasts.clone(), app.clone());
+        dialog.connect_response(None, move |_, response| {
+            if response != "uninstall" {
+                return;
+            }
+            asked.set_sensitive(false);
+            let (button, toasts, app) = (asked.clone(), toasts.clone(), app.clone());
+            on_thread(crate::uninstall::run, move |result| match result {
+                Ok(None) => app.quit(),
+                Ok(Some(command)) => show_last_step(&button, &app, &command),
+                Err(e) => {
+                    button.set_sensitive(true);
+                    toasts.add_toast(adw::Toast::new(&e));
+                }
+            });
+        });
+        dialog.present(button.root().as_ref());
+    });
+    row
+}
+
+/// Say how to remove the program, which this app cannot remove, then quit. The app
+/// stays open until then: what it copies is gone from the clipboard once it
+/// quits, unless a clipboard manager keeps it.
+fn show_last_step(button: &gtk::Button, app: &adw::Application, command: &str) {
+    let dialog = adw::AlertDialog::new(
+        Some("One step left"),
+        Some(&format!(
+            "Everything {} saved is gone. Remove the program itself with:",
+            flavor::current().name()
+        )),
+    );
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let text = gtk::Label::new(Some(command));
+    text.add_css_class("monospace");
+    text.set_selectable(true);
+    text.set_wrap(true);
+    text.set_hexpand(true);
+    text.set_xalign(0.0);
+    let copy = gtk::Button::from_icon_name("edit-copy-symbolic");
+    copy.set_tooltip_text(Some("Copy"));
+    copy.set_valign(gtk::Align::Center);
+    {
+        let command = command.to_string();
+        copy.connect_clicked(move |copy| copy.clipboard().set_text(&command));
+    }
+    line.append(&text);
+    line.append(&copy);
+    dialog.set_extra_child(Some(&line));
+    dialog.add_response("close", "Close");
+    let app = app.clone();
+    dialog.connect_response(None, move |_, _| app.quit());
+    dialog.present(button.root().as_ref());
 }
 
 pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application) -> gtk::Widget {
