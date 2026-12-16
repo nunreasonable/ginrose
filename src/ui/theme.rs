@@ -94,6 +94,10 @@ fn css(t: &Theme) -> String {
 
 /// Once per process, before the first window.
 pub fn load() {
+    // The grounds above are dark whatever the desktop prefers, so the text
+    // has to be light. A desktop that prefers light, or says nothing, as a
+    // bare window manager does, would give dark text on them.
+    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     let Some(display) = gtk::gdk::Display::default() else {
         return;
     };
