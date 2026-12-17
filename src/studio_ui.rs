@@ -184,6 +184,7 @@ fn studio_page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Applicati
     column.append(&progress);
     column.append(&folders);
     column.append(&banners);
+    column.append(&crate::ui::system::uninstall_button(toasts, app));
     status.set_child(Some(&column));
     let state = Rc::new(Cell::new(State::Idle));
 

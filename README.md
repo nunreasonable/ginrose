@@ -97,7 +97,7 @@ for your user, without root. Run it again to update. To remove Ginrose, run
 `flatpak uninstall --user me.daeese.apps.ginrose`; its data stays in
 `~/.var/app/me.daeese.apps.ginrose` until you delete that folder.
 
-However it was installed, **Uninstall** in **System** deletes Roblox, the
+However it was installed, **Uninstall**, on the first tab, deletes Roblox, the
 prefix, the settings, the logs and the menu entries. It removes a program
 installed in your home folder too. For a package or the Flatpak, it then shows
 the command that removes the program.

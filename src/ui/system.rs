@@ -518,22 +518,21 @@ fn help_group(
         }
     });
     group.add(&setup_row);
-    group.add(&uninstall_row(toasts, app));
     group
 }
 
-/// Remove this app from the account, after asking.
-fn uninstall_row(toasts: &adw::ToastOverlay, app: &adw::Application) -> adw::ActionRow {
+/// Remove this app from the account, after asking. A small button for the
+/// first tab.
+pub fn uninstall_button(toasts: &adw::ToastOverlay, app: &adw::Application) -> gtk::Button {
     let flavor = flavor::current();
-    let (row, button) = button_row(
-        "Uninstall",
-        &format!(
-            "Remove {} and everything it downloaded or saved",
-            flavor.name()
-        ),
-        "Uninstall",
-    );
-    button.add_css_class("destructive-action");
+    let button = gtk::Button::with_label("Uninstall");
+    button.add_css_class("flat");
+    button.add_css_class("error");
+    button.set_halign(gtk::Align::Center);
+    button.set_tooltip_text(Some(&format!(
+        "Remove {} and everything it downloaded or saved",
+        flavor.name()
+    )));
     let (toasts, app) = (toasts.clone(), app.clone());
     button.connect_clicked(move |button| {
         let client = flavor.client();
@@ -565,7 +564,7 @@ fn uninstall_row(toasts: &adw::ToastOverlay, app: &adw::Application) -> adw::Act
         });
         dialog.present(button.root().as_ref());
     });
-    row
+    button
 }
 
 /// Say how to remove the program, which this app cannot remove, then quit. The app

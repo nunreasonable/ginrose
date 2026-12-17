@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 
-use super::{Message, Shared, open_path, receive, start};
+use super::{Message, Shared, open_path, receive, start, system};
 use crate::config::Config;
 use crate::{launch, machine, paths, roblox, rosemary};
 
@@ -64,6 +64,7 @@ pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application)
     column.append(&progress);
     column.append(&banners);
     column.append(&logs);
+    column.append(&system::uninstall_button(toasts, app));
     status.set_child(Some(&column));
     let state = Rc::new(Cell::new(State::Idle));
 

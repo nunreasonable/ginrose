@@ -1,7 +1,7 @@
 Ginrose Studio 26.1.3.1 no longer crashes on GNOME as a web window opens, and can uninstall itself.
 
 - **ginrose-rosemary 26.1.3.1:** libdecor stays off from the moment SDL starts its video. On GNOME, libdecor's GTK plugin loaded GTK 3 next to the GTK 4 of Studio's web windows, and Studio crashed as one opened, for example when a place loaded ([#15](https://github.com/nunreasonable/ginrose/issues/15)).
-- **Uninstall:** in **System**, **Uninstall** closes Roblox Studio and deletes it, the prefix with every file in it (your local plugins too), the settings, the logs and the menu entries. A Ginrose Studio installed in your home folder is removed too. For a package or the Flatpak, it then shows the command that removes the program.
+- **Uninstall:** on the **Studio** tab, under the folder buttons, **Uninstall** closes Roblox Studio and deletes it, the prefix with every file in it (your local plugins too), the settings, the logs and the menu entries. A Ginrose Studio installed in your home folder is removed too. For a package or the Flatpak, it then shows the command that removes the program.
 - **Readable on any desktop:** the text stays light on Studio's dark backgrounds when the desktop prefers light or says nothing, as a bare window manager does.
 
 Built from tag [studio-v26.1.3.1](https://github.com/nunreasonable/ginrose/tree/studio-v26.1.3.1) of nunreasonable/ginrose. Rosemary source: [nunreasonable/ginrose-rosemary@ginrose-26.1.3.1](https://github.com/nunreasonable/ginrose-rosemary/tree/ginrose-26.1.3.1) (tag `ginrose-26.1.3.1`).
