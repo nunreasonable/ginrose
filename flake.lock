@@ -2,11 +2,11 @@
   "nodes": {
     "crane": {
       "locked": {
-        "lastModified": 1796168165,
-        "narHash": "sha256-YWX0RjFUUEPLpV0YAtHc9YNWkcR8Y7RDJ97E5Dmo5gE=",
+        "lastModified": 1797383977,
+        "narHash": "sha256-u1XjFo2JhkMnUTMTEdR1GiI5LOnFJf24fobt1D9U9OQ=",
         "owner": "ipetkov",
         "repo": "crane",
-        "rev": "5b11710bb76ad7a97764dc630775a89d34d8c019",
+        "rev": "d998cece3aa3e1b6bbb405f361af53b7e3682406",
         "type": "github"
       },
       "original": {
@@ -46,16 +46,16 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1797358617,
-        "narHash": "sha256-lEYPiYAvIbtrPVlrC/Y4Ecv1Zah2gcqr8Q9Sv5clRsQ=",
+        "lastModified": 1797606186,
+        "narHash": "sha256-X1APGu6+iQ/GuORzKiwAi4AxPgTxB5t1tMATeAYQhY4=",
         "owner": "nunreasonable",
         "repo": "ginrose-rosemary",
-        "rev": "9eff24fe3d5cdafcb201778899e98beca67c5595",
+        "rev": "b2885d08aa5abdcdc619a42808172ea04b16194b",
         "type": "github"
       },
       "original": {
         "owner": "nunreasonable",
-        "ref": "refs/tags/ginrose-26.1.3.1",
+        "ref": "refs/tags/ginrose-26.1.4.0",
         "repo": "ginrose-rosemary",
         "type": "github"
       }
@@ -68,11 +68,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796734815,
-        "narHash": "sha256-16u9PWMkrOfMsOO8p2urejRYNYy7N71Dotu7C5t1x08=",
+        "lastModified": 1797495327,
+        "narHash": "sha256-iaVY4RPGul5aSYu0UtdPH+7OBt6kWplOWlSSPeeyqc0=",
         "owner": "oxalica",
         "repo": "rust-overlay",
-        "rev": "00937cecb042acd8f76a06824f4af5c2fad1b043",
+        "rev": "d7247da512f137bc56f529511a0fea50ec0b37b3",
         "type": "github"
       },
       "original": {

@@ -7,7 +7,7 @@
 %global debug_package %{nil}
 
 Name:           ginrose
-Version:        26.1.3.1
+Version:        26.1.4.0
 Release:        1%{?dist}
 Summary:        Roblox launcher for Linux, built around Rosemary
 # Ginrose is GPL-3.0-or-later; the rest are the statically linked crates'.
@@ -101,6 +101,12 @@ rm -r %{buildroot}%{_datadir}/licenses
 %{_datadir}/metainfo/me.daeese.apps.ginrose.studio.metainfo.xml
 
 %changelog
+* Fri Dec 18 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.4.0-1
+- ginrose-rosemary 26.1.4.0, on Rosemary 0.6.0: Roblox opens again
+- Light text on the launcher's dark grounds on every desktop
+- Uninstall on the first tab
+- The license's additional terms, name rules and credits in EULA.md and CREDITS.md
+
 * Tue Dec 15 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.3.1-1
 - An Uninstall button in System that removes Ginrose and everything it saved
 - ginrose-rosemary 26.1.3.1
