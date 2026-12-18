@@ -46,7 +46,9 @@ fn show(button: &gtk::Button, state: State) {
 }
 
 pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application) -> gtk::Widget {
-    let status = adw::StatusPage::builder().title("Ginrose").build();
+    let status = adw::StatusPage::builder()
+        .title(crate::flavor::current().name())
+        .build();
     status.set_paintable(crate::setup::logo(128).paintable().as_ref());
     let button = gtk::Button::with_label("Play");
     button.add_css_class("pill");
