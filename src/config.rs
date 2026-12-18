@@ -136,7 +136,7 @@ impl Config {
             overlay_enabled: false,
         };
         match flavor {
-            Flavor::Player => player,
+            Flavor::Player | Flavor::Arthemis => player,
             Flavor::Studio => Config {
                 frame_cap: 0,
                 vsync: true,
@@ -275,7 +275,7 @@ impl Config {
     /// GPU, once one is there to choose: while it is away, as in a virtual
     /// machine, it waits.
     fn migrate(&mut self, flavor: Flavor, gpus: impl FnOnce() -> Vec<crate::gpu::Gpu>) {
-        if flavor == Flavor::Player {
+        if flavor != Flavor::Studio {
             let set: Vec<bool> = SWITCHES
                 .iter()
                 .map(|(name, value)| self.extra_env.get(*name).is_some_and(|v| v == value))

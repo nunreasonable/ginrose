@@ -1,11 +1,16 @@
 //! Getting a Rosemary for a machine that has none: either the official
-//! AppImage from microlift/rosemary's latest release, or ginrose-rosemary,
-//! Ginrose's fork (nunreasonable/ginrose-rosemary) with the fixes not in the
-//! official one yet, as a plain binary. ginrose-rosemary is released with
-//! Ginrose, as `rosemary-ginrose-<arch>`, so that older Ginrose versions
-//! still find it. A third one, ginrose-rosemary dev, is the build of the
-//! fork's `dev_production` branch, which the fork's CI puts in its
-//! `dev-production` pre-release with a `SHA256SUMS` file.
+//! AppImage from microlift/rosemary's latest release, or a build of
+//! ginrose-rosemary, Ginrose's fork (nunreasonable/ginrose-rosemary) with the
+//! fixes not in the official one yet, as a plain binary
+//! `rosemary-ginrose-<arch>` beside a `SHA256SUMS` file. The fork releases
+//! three channels, each with its own tags and numbers:
+//! - `ginrose-AA.X.Y.Z`: the releases.
+//! - `nikkhea-AA.X.Y.Z`: Nikkhea, pre-releases of the `dev_production` branch.
+//! - `arthemis-AA.X.Y.Z`: Arthemis, pre-releases of the `dev_unstable` branch,
+//!   which only Ginrose Arthemis offers.
+//!
+//! Ginrose 26.1.4.0 and older follow `dev_production` through the rolling
+//! `dev-production` pre-release instead, which the fork still updates.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -19,16 +24,12 @@ use crate::{flavor, paths, roblox};
 
 const OFFICIAL: &str = "https://api.github.com/repos/microlift/rosemary/releases/latest";
 /// ginrose-rosemary is released on its own, so a fix to it needs no launcher
-/// release; each person picks the version to run.
-const GINROSE: &str =
-    "https://api.github.com/repos/nunreasonable/ginrose-rosemary/releases?per_page=50";
-/// What the tags of ginrose-rosemary's releases start with.
-const TAG_PREFIX: &str = "ginrose-";
+/// release; each person picks the version to run. All three channels are in
+/// this one list.
+const RELEASES: &str =
+    "https://api.github.com/repos/nunreasonable/ginrose-rosemary/releases?per_page=100";
 /// This launcher's version, for the releases that need a newer one.
 const LAUNCHER_VERSION: &str = include_str!("../VERSION");
-/// The fork's pre-release of the `dev_production` build.
-const DEV: &str =
-    "https://api.github.com/repos/nunreasonable/ginrose-rosemary/releases/tags/dev-production";
 /// This machine's CPU as release assets name it: `x86_64` or `aarch64`.
 const ARCH: &str = std::env::consts::ARCH;
 /// What the name of ginrose-rosemary for this system ends in, after the CPU.
@@ -45,8 +46,12 @@ const SYSTEM_NAME: &str = " FreeBSD";
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Source {
     Official,
+    /// The releases of ginrose-rosemary.
     Ginrose,
+    /// Nikkhea, the `dev_production` builds.
     Dev,
+    /// Arthemis, the `dev_unstable` builds.
+    Arthemis,
 }
 
 impl Source {
@@ -56,22 +61,40 @@ impl Source {
             Source::Official => "official",
             Source::Ginrose => "ginrose-rosemary",
             Source::Dev => "ginrose-rosemary-dev",
+            Source::Arthemis => "ginrose-rosemary-arthemis",
         }
     }
 
     /// The name the launcher shows.
     pub fn label(self) -> &'static str {
         match self {
-            Source::Dev => "ginrose-rosemary dev",
+            Source::Dev => "Nikkhea",
+            Source::Arthemis => "Arthemis",
             other => other.name(),
         }
     }
 
     /// The source a name written beside the binary stands for.
     pub fn from_name(name: &str) -> Option<Source> {
-        [Source::Official, Source::Ginrose, Source::Dev]
-            .into_iter()
-            .find(|source| source.name() == name.trim())
+        [
+            Source::Official,
+            Source::Ginrose,
+            Source::Dev,
+            Source::Arthemis,
+        ]
+        .into_iter()
+        .find(|source| source.name() == name.trim())
+    }
+
+    /// What the tags of this source's releases start with. The official
+    /// Rosemary is only ever its latest release.
+    fn tag_prefix(self) -> Option<&'static str> {
+        match self {
+            Source::Official => None,
+            Source::Ginrose => Some("ginrose-"),
+            Source::Dev => Some("nikkhea-"),
+            Source::Arthemis => Some("arthemis-"),
+        }
     }
 }
 
@@ -91,26 +114,31 @@ fn tag_file() -> PathBuf {
 }
 
 /// Write which Rosemary was put in Ginrose's folder: a [`Source`] name, or
-/// "custom". Only ginrose-rosemary and its dev build have a hash kept, and
-/// only ginrose-rosemary a release tag.
+/// "custom". Only the builds of ginrose-rosemary have a hash and a release tag
+/// kept.
 pub fn set_source(name: &str) {
     let _ = std::fs::write(source_file(), name);
-    let source = Source::from_name(name);
-    if !matches!(source, Some(Source::Ginrose | Source::Dev)) {
+    if Source::from_name(name)
+        .and_then(Source::tag_prefix)
+        .is_none()
+    {
         let _ = std::fs::remove_file(hash_file());
-    }
-    if source != Some(Source::Ginrose) {
         let _ = std::fs::remove_file(tag_file());
     }
 }
 
-/// The release tag of the ginrose-rosemary in Ginrose's folder, when it is
-/// one.
-pub fn installed_tag() -> Option<String> {
+/// Which build of ginrose-rosemary is in Ginrose's folder, when one is.
+fn installed_source() -> Option<Source> {
     let bundled = paths::bundled_rosemary();
-    if !bundled.is_file() || kind_of(&bundled) != Source::Ginrose.label() {
-        return None;
-    }
+    let name = std::fs::read_to_string(source_file()).ok()?;
+    let source = Source::from_name(&name)?;
+    (bundled.is_file() && source.tag_prefix().is_some()).then_some(source)
+}
+
+/// The release tag of the ginrose-rosemary build in Ginrose's folder, when it
+/// is one. Builds of Nikkhea from before its tags have none.
+pub fn installed_tag() -> Option<String> {
+    installed_source()?;
     let tag = std::fs::read_to_string(tag_file()).ok()?;
     Some(tag.trim().to_string()).filter(|tag| !tag.is_empty())
 }
@@ -212,7 +240,9 @@ pub struct Release {
 impl Release {
     /// The version, as the tag has it after its prefix.
     pub fn version(&self) -> &str {
-        self.tag.strip_prefix(TAG_PREFIX).unwrap_or(&self.tag)
+        self.tag
+            .split_once('-')
+            .map_or(&self.tag, |(_, version)| version)
     }
 
     /// Whether this launcher is new enough for it.
@@ -246,20 +276,24 @@ fn needs_in(notes: &str) -> Option<String> {
     })
 }
 
-/// The published releases in `answer` with a build for this system, newest
-/// first, each with what GitHub says of it.
-fn releases_in(answer: &Value) -> Vec<(Release, &Value)> {
+/// The published releases of `source` in `answer` with a build for this
+/// system, newest first, each with what GitHub says of it. Nikkhea and
+/// Arthemis are pre-releases; a release of ginrose-rosemary is not.
+fn releases_in(answer: &Value, source: Source) -> Vec<(Release, &Value)> {
     let name = ginrose_name();
+    let Some(prefix) = source.tag_prefix() else {
+        return Vec::new();
+    };
     let mut found: Vec<(Release, &Value)> = answer
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|release| {
             let published = !release["draft"].as_bool().unwrap_or(false)
-                && !release["prerelease"].as_bool().unwrap_or(false);
+                && (source != Source::Ginrose || !release["prerelease"].as_bool().unwrap_or(false));
             let tag = release["tag_name"].as_str()?;
             let versioned = tag
-                .strip_prefix(TAG_PREFIX)
+                .strip_prefix(prefix)
                 .is_some_and(|version| version.starts_with(|c: char| c.is_ascii_digit()));
             let built = asset_url(release, |asset| asset == name).is_some();
             (published && versioned && built).then(|| {
@@ -293,25 +327,31 @@ fn github_json(url: &str) -> Result<Value, String> {
         .map_err(|e| e.to_string())
 }
 
-/// ginrose-rosemary's releases with a build for this system, newest first.
-pub fn releases() -> Result<Vec<Release>, String> {
-    let answer = github_json(GINROSE)?;
-    Ok(releases_in(&answer).into_iter().map(|(r, _)| r).collect())
+/// The releases of `source` with a build for this system, newest first.
+pub fn releases(source: Source) -> Result<Vec<Release>, String> {
+    let answer = github_json(RELEASES)?;
+    Ok(releases_in(&answer, source)
+        .into_iter()
+        .map(|(r, _)| r)
+        .collect())
 }
 
-/// The newer ginrose-rosemary to offer, when the one `config` runs is a
-/// download that follows the newest release. It asks GitHub, so it is for a
-/// thread.
-pub fn update(config: &Config) -> Option<Release> {
-    if !config.rosemary_version.is_empty() {
-        return None;
-    }
+/// The newer build to offer, with its channel, when the one `config` runs is
+/// a download of ginrose-rosemary that follows its channel's newest. It asks
+/// GitHub, so it is for a thread.
+pub fn update(config: &Config) -> Option<(Source, Release)> {
     let path = config.rosemary_path()?;
-    if path != paths::bundled_rosemary() || kind_of(&path) != Source::Ginrose.label() {
+    let source = installed_source()?;
+    if path != paths::bundled_rosemary()
+        || (source == Source::Ginrose && !config.rosemary_version.is_empty())
+    {
         return None;
     }
-    let newest = releases().ok()?.into_iter().find(Release::runs_here)?;
-    (installed_tag().as_deref() != Some(newest.tag.as_str())).then_some(newest)
+    let newest = releases(source)
+        .ok()?
+        .into_iter()
+        .find(Release::runs_here)?;
+    (installed_tag().as_deref() != Some(newest.tag.as_str())).then_some((source, newest))
 }
 
 /// The first asset of `release` whose name `wanted` accepts.
@@ -350,16 +390,17 @@ pub fn download(
     let ginrose_name = ginrose_name();
     let (api, wanted, what) = match source {
         Source::Official => (OFFICIAL, format!("-{ARCH}.AppImage"), "Rosemary"),
-        Source::Ginrose => (GINROSE, ginrose_name.clone(), "ginrose-rosemary"),
-        Source::Dev => (DEV, ginrose_name.clone(), "ginrose-rosemary dev"),
+        Source::Ginrose => (RELEASES, ginrose_name.clone(), "ginrose-rosemary"),
+        Source::Dev => (RELEASES, ginrose_name.clone(), "Nikkhea"),
+        Source::Arthemis => (RELEASES, ginrose_name.clone(), "Arthemis"),
     };
     let agent = roblox::download_agent();
     progress(&format!("Looking up {what}"), None);
     let answer = github_json(api)?;
     let release = match source {
-        Source::Official | Source::Dev => &answer,
-        Source::Ginrose => {
-            let releases = releases_in(&answer);
+        Source::Official => &answer,
+        _ => {
+            let releases = releases_in(&answer, source);
             let chosen = match version {
                 Some(tag) => releases.into_iter().find(|(r, _)| r.tag == tag),
                 None => releases.into_iter().find(|(r, _)| r.runs_here()),
@@ -385,10 +426,9 @@ pub fn download(
         Source::Official => asset_url(release, |name| name.ends_with(&wanted)),
         _ => asset_url(release, |name| name == ginrose_name),
     }
-    .ok_or(match source {
-        Source::Dev => format!("{what} is not available for {ARCH}{SYSTEM_NAME} yet"),
-        _ => format!("the latest {what} release has no {ARCH}{SYSTEM_NAME} build"),
-    })?;
+    .ok_or(format!(
+        "the latest {what} release has no {ARCH}{SYSTEM_NAME} build"
+    ))?;
     let target = paths::bundled_rosemary();
     let mut expected = None;
     if source != Source::Official {
@@ -408,9 +448,7 @@ pub fn download(
             && kind_of(&target) == source.label()
             && is_current(kept.as_deref(), &hash)
         {
-            if source == Source::Ginrose {
-                let _ = std::fs::write(tag_file(), &tag);
-            }
+            let _ = std::fs::write(tag_file(), &tag);
             return Ok((target, true));
         }
         expected = Some(hash);
@@ -464,8 +502,6 @@ pub fn download(
     set_source(source.name());
     if source != Source::Official {
         let _ = std::fs::write(hash_file(), &actual);
-    }
-    if source == Source::Ginrose {
         let _ = std::fs::write(tag_file(), &tag);
     }
     Ok((target, false))
@@ -491,12 +527,46 @@ mod tests {
             release("ginrose-26.1.1.9", false, false, &built),
             release("v26.1.1.1", false, false, &built),
         ]);
-        let tags: Vec<String> = releases_in(&answer)
+        let tags: Vec<String> = releases_in(&answer, Source::Ginrose)
             .into_iter()
             .map(|(r, _)| r.tag)
             .collect();
         assert_eq!(tags, ["ginrose-26.1.1.10", "ginrose-26.1.1.9"]);
-        assert!(releases_in(&serde_json::json!([])).is_empty());
+        assert!(releases_in(&serde_json::json!([]), Source::Ginrose).is_empty());
+    }
+
+    #[test]
+    fn each_channel_lists_only_its_own_tags() {
+        let built = serde_json::json!([{ "name": ginrose_name(), "browser_download_url": "u" }]);
+        let release = |tag: &str, prerelease: bool| {
+            serde_json::json!({ "tag_name": tag, "draft": false, "prerelease": prerelease,
+                "assets": built, "body": "" })
+        };
+        let answer = serde_json::json!([
+            release("arthemis-26.0.0.1", true),
+            release("nikkhea-26.0.0.0", true),
+            release("ginrose-26.1.4.1", false),
+            release("dev-production", true),
+            release("arthemis-26.0.0.0", true),
+        ]);
+        let tags = |source| -> Vec<String> {
+            releases_in(&answer, source)
+                .into_iter()
+                .map(|(r, _)| r.tag)
+                .collect()
+        };
+        assert_eq!(
+            tags(Source::Arthemis),
+            ["arthemis-26.0.0.1", "arthemis-26.0.0.0"]
+        );
+        assert_eq!(tags(Source::Dev), ["nikkhea-26.0.0.0"]);
+        assert_eq!(tags(Source::Ginrose), ["ginrose-26.1.4.1"]);
+        assert!(tags(Source::Official).is_empty());
+        let nikkhea = Release {
+            tag: "nikkhea-26.0.0.0".into(),
+            needs: None,
+        };
+        assert_eq!(nikkhea.version(), "26.0.0.0");
     }
 
     #[test]
@@ -535,7 +605,12 @@ mod tests {
 
     #[test]
     fn a_source_name_round_trips() {
-        for source in [Source::Official, Source::Ginrose, Source::Dev] {
+        for source in [
+            Source::Official,
+            Source::Ginrose,
+            Source::Dev,
+            Source::Arthemis,
+        ] {
             assert_eq!(Source::from_name(source.name()), Some(source));
             assert_eq!(
                 Source::from_name(&format!("{}\n", source.name())),
@@ -544,7 +619,8 @@ mod tests {
         }
         assert_eq!(Source::from_name("custom"), None);
         assert_eq!(Source::Dev.name(), "ginrose-rosemary-dev");
-        assert_eq!(Source::Dev.label(), "ginrose-rosemary dev");
+        assert_eq!(Source::Dev.label(), "Nikkhea");
+        assert_eq!(Source::Arthemis.name(), "ginrose-rosemary-arthemis");
         assert_eq!(Source::Ginrose.label(), "ginrose-rosemary");
     }
 

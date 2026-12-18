@@ -1,5 +1,6 @@
-//! Which app this process is: Ginrose, the Roblox launcher, or Ginrose Studio,
-//! the Roblox Studio one. Both are built from this crate and share almost all
+//! Which app this process is: Ginrose, the Roblox launcher, Ginrose Studio,
+//! the Roblox Studio one, or Ginrose Arthemis, the testing launcher for Roblox
+//! that runs the unstable builds. All are built from this crate and share almost all
 //! of it; the binary's entry point picks the flavor once, before anything else
 //! runs, and paths, IDs, downloads, menu entries and text ask it.
 
@@ -11,6 +12,9 @@ pub enum Flavor {
     Player,
     /// Ginrose Studio, for Roblox Studio.
     Studio,
+    /// Ginrose Arthemis, for the Roblox player, with only the unstable
+    /// (`dev_unstable`) and Nikkhea (`dev_production`) builds of Rosemary.
+    Arthemis,
 }
 
 static CURRENT: OnceLock<Flavor> = OnceLock::new();
@@ -30,12 +34,17 @@ pub fn is_studio() -> bool {
     current() == Flavor::Studio
 }
 
+pub fn is_arthemis() -> bool {
+    current() == Flavor::Arthemis
+}
+
 impl Flavor {
     /// The app's name, in windows and menus.
     pub fn name(self) -> &'static str {
         match self {
             Flavor::Player => "Ginrose",
             Flavor::Studio => "Ginrose Studio",
+            Flavor::Arthemis => "Ginrose Arthemis",
         }
     }
 
@@ -44,13 +53,14 @@ impl Flavor {
         match self {
             Flavor::Player => "ginrose",
             Flavor::Studio => "ginrose-studio",
+            Flavor::Arthemis => "ginrose-arthemis",
         }
     }
 
     /// What the app runs, in text.
     pub fn client(self) -> &'static str {
         match self {
-            Flavor::Player => "Roblox",
+            Flavor::Player | Flavor::Arthemis => "Roblox",
             Flavor::Studio => "Roblox Studio",
         }
     }
@@ -60,6 +70,7 @@ impl Flavor {
         match self {
             Flavor::Player => "me.daeese.apps.ginrose",
             Flavor::Studio => "me.daeese.apps.ginrose.studio",
+            Flavor::Arthemis => "me.daeese.apps.ginrose.arthemis",
         }
     }
 
@@ -68,6 +79,7 @@ impl Flavor {
         match self {
             Flavor::Player => "me.daeese.apps.ginrose.player",
             Flavor::Studio => "me.daeese.apps.ginrose.studio.editor",
+            Flavor::Arthemis => "me.daeese.apps.ginrose.arthemis.player",
         }
     }
 
@@ -76,7 +88,7 @@ impl Flavor {
     /// of the same name.
     pub fn window_id(self) -> &'static str {
         match self {
-            Flavor::Player => "com.roblox.RobloxPlayer",
+            Flavor::Player | Flavor::Arthemis => "com.roblox.RobloxPlayer",
             Flavor::Studio => "com.Roblox.RobloxStudio",
         }
     }
@@ -84,7 +96,9 @@ impl Flavor {
     /// The links the client entry opens.
     pub fn schemes(self) -> &'static [&'static str] {
         match self {
-            Flavor::Player => &["x-scheme-handler/roblox-player", "x-scheme-handler/roblox"],
+            Flavor::Player | Flavor::Arthemis => {
+                &["x-scheme-handler/roblox-player", "x-scheme-handler/roblox"]
+            }
             // `roblox-studio:` is the website's "Edit in Studio";
             // `roblox-studio-auth:` brings a browser login back to Studio.
             Flavor::Studio => &[
@@ -107,6 +121,17 @@ mod tests {
         assert_eq!(p.window_id(), "com.roblox.RobloxPlayer");
         assert_eq!(p.command(), "ginrose");
         assert_eq!(current(), Flavor::Player);
+    }
+
+    #[test]
+    fn arthemis_has_its_own_ids_and_folders() {
+        let a = Flavor::Arthemis;
+        assert_eq!(a.app_id(), "me.daeese.apps.ginrose.arthemis");
+        assert!(a.client_id().starts_with(a.app_id()));
+        assert_eq!(a.command(), "ginrose-arthemis");
+        assert_eq!(a.name(), "Ginrose Arthemis");
+        assert_eq!(a.window_id(), Flavor::Player.window_id());
+        assert_eq!(a.schemes(), Flavor::Player.schemes());
     }
 
     #[test]

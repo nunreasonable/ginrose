@@ -12,12 +12,14 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use crate::config::Config;
+use crate::flavor::Flavor;
 use crate::{desktop, flavor, integrity, paths, roblox, rosemary};
 
 const LOGO: &[u8] = include_bytes!("../assets/icons/256.png");
 /// The logo with snow and a hat, for the launcher in December; the app icon
 /// stays the same.
 const DECEMBER_LOGO: &[u8] = include_bytes!("../assets/ginrose-december.png");
+const ARTHEMIS_LOGO: &[u8] = include_bytes!("../assets/arthemis-icons/256.png");
 const STUDIO_LOGO: &[u8] = include_bytes!("../assets/studio-icons/256.png");
 const STUDIO_WORDMARK: &[u8] = include_bytes!("../assets/ginrose-studio-wordmark.png");
 
@@ -27,10 +29,11 @@ fn image(bytes: &'static [u8]) -> gtk::Image {
 }
 
 pub fn logo(size: i32) -> gtk::Image {
-    let image = image(match flavor::is_studio() {
-        true => STUDIO_LOGO,
-        false if crate::ui::theme::december() => DECEMBER_LOGO,
-        false => LOGO,
+    let image = image(match flavor::current() {
+        Flavor::Studio => STUDIO_LOGO,
+        Flavor::Arthemis => ARTHEMIS_LOGO,
+        Flavor::Player if crate::ui::theme::december() => DECEMBER_LOGO,
+        Flavor::Player => LOGO,
     });
     image.set_pixel_size(size);
     image
@@ -123,11 +126,16 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     stack.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
 
     let studio = flavor::is_studio();
+    let arthemis = flavor::is_arthemis();
     // A Rosemary that comes with Ginrose is the one to run; downloads are not.
     let shipped = paths::shipped_rosemary().is_some();
 
     // Welcome.
     let (welcome, inner) = match studio {
+        false if arthemis => page(
+            "Welcome to Ginrose Arthemis",
+            "Ginrose Arthemis is the testing launcher: it runs the newest, unstable builds of Ginrose and its Rosemary before anyone else gets them. It can break, crash or lose settings, so it is not recommended for use. For playing, use Ginrose.",
+        ),
         false => page(
             "Welcome to Ginrose",
             "Ginrose runs the official macOS Roblox client on Linux through Rosemary, keeps it up to date and shows your games on Discord. The client itself is never modified.",
@@ -146,6 +154,10 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
 
     // Rosemary.
     let (rosemary_page, inner) = match (studio, shipped) {
+        (false, _) if arthemis => page(
+            "Rosemary",
+            "Rosemary is what runs macOS programs on Linux. Ginrose Arthemis runs only the builds of Ginrose's own: Arthemis, from the dev_unstable branch, with everything new; or Nikkhea, from dev_production, with what already worked in Arthemis.",
+        ),
         (false, _) => page(
             "Rosemary",
             "Rosemary is what runs macOS programs on Linux. ginrose-rosemary is Ginrose's own: it has the fixes that are not in the official one yet, more frames and the GPU choice, but needs SDL 3.4 and a recent distro. The official one runs anywhere. You can also use one you have.",
@@ -174,9 +186,20 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     };
     describe_found();
     let choose = gtk::Button::with_label("Choose a Rosemary binary…");
-    let fetch_fork = gtk::Button::with_label("Download ginrose-rosemary (recommended)");
+    // Ginrose Arthemis's two buttons are its two channels.
+    let (first, second) = match arthemis {
+        true => (rosemary::Source::Arthemis, rosemary::Source::Dev),
+        false => (rosemary::Source::Ginrose, rosemary::Source::Official),
+    };
+    let fetch_fork = gtk::Button::with_label(match arthemis {
+        true => "Download Arthemis (dev_unstable)",
+        false => "Download ginrose-rosemary (recommended)",
+    });
     fetch_fork.add_css_class("suggested-action");
-    let fetch = gtk::Button::with_label("Download the official Rosemary");
+    let fetch = gtk::Button::with_label(match arthemis {
+        true => "Download Nikkhea (dev_production)",
+        false => "Download the official Rosemary",
+    });
     let bar = gtk::ProgressBar::new();
     bar.set_visible(false);
     let line = gtk::Label::new(None);
@@ -188,7 +211,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     butter.add_css_class("boxed-list");
     butter.set_selection_mode(gtk::SelectionMode::None);
     butter.set_visible(false);
-    if studio || !shipped {
+    if (studio || !shipped) && !arthemis {
         let config = config.clone();
         let describe_found = describe_found.clone();
         let current = config.borrow().rosemary.clone();
@@ -216,9 +239,12 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
         fetch.set_visible(false);
         fetch_fork.set_visible(false);
     }
+    if arthemis {
+        choose.set_visible(false);
+    }
     // The official Rosemary is released only as a Linux AppImage; Ginrose's
     // build is released for FreeBSD too. Neither runs on OpenBSD yet.
-    if cfg!(target_os = "freebsd") {
+    if cfg!(target_os = "freebsd") && !arthemis {
         fetch.set_visible(false);
     }
     if cfg!(target_os = "openbsd") {
@@ -245,10 +271,7 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
             });
         });
     }
-    for (button, source) in [
-        (fetch.clone(), rosemary::Source::Official),
-        (fetch_fork.clone(), rosemary::Source::Ginrose),
-    ] {
+    for (button, source) in [(fetch.clone(), second), (fetch_fork.clone(), first)] {
         let config = config.clone();
         let describe_found = describe_found.clone();
         let (bar, line) = (bar.clone(), line.clone());

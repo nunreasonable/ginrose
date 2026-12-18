@@ -503,10 +503,14 @@ fn rounded(context: &cairo::Context, width: f64, height: f64) {
 
 /// The logo the launcher shows now, as for its own window.
 fn logo_png() -> &'static [u8] {
-    match crate::flavor::is_studio() {
-        true => include_bytes!("../assets/studio-icons/64.png"),
-        false if crate::ui::theme::december() => include_bytes!("../assets/ginrose-december.png"),
-        false => include_bytes!("../assets/icons/64.png"),
+    use crate::flavor::Flavor;
+    match crate::flavor::current() {
+        Flavor::Studio => include_bytes!("../assets/studio-icons/64.png"),
+        Flavor::Arthemis => include_bytes!("../assets/arthemis-icons/64.png"),
+        Flavor::Player if crate::ui::theme::december() => {
+            include_bytes!("../assets/ginrose-december.png")
+        }
+        Flavor::Player => include_bytes!("../assets/icons/64.png"),
     }
 }
 

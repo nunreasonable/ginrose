@@ -326,11 +326,18 @@ pub fn main_window(app: &adw::Application) {
     toasts.set_child(Some(&stack));
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
+    if flavor::is_arthemis() {
+        let banner = adw::Banner::new(
+            "Ginrose Arthemis runs unstable test builds. NOT RECOMMENDED FOR USE: for playing, use Ginrose",
+        );
+        banner.set_revealed(true);
+        view.add_top_bar(&banner);
+    }
     view.set_content(Some(&toasts));
     system::offer_update(&config, &toasts);
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("Ginrose")
+        .title(flavor::current().name())
         .default_width(760)
         .default_height(680)
         .content(&view)

@@ -15,12 +15,15 @@ use crate::setup::in_background;
 use crate::{flavor, integrity, launch, paths, roblox};
 
 /// Where Rosemary comes from, as the source row lists it on this system. The
-/// official one is released only as a Linux AppImage; ginrose-rosemary and its
-/// dev build also for FreeBSD, where the dev build says so when it has none;
-/// none runs on OpenBSD yet. Beside a Rosemary that comes with Studio, only a
-/// file of the user's.
+/// official one is released only as a Linux AppImage; ginrose-rosemary's
+/// builds also for FreeBSD, where a channel says so when it has none; none
+/// runs on OpenBSD yet. Beside a Rosemary that comes with Studio, only a file
+/// of the user's. Ginrose Arthemis runs only Arthemis and Nikkhea.
 fn sources() -> Vec<Option<Source>> {
     let mut sources = Vec::new();
+    if flavor::is_arthemis() {
+        return vec![Some(Source::Arthemis), Some(Source::Dev)];
+    }
     if paths::shipped_rosemary().is_some() {
         return vec![None];
     }
@@ -38,7 +41,8 @@ fn sources() -> Vec<Option<Source>> {
 fn source_label(source: Option<Source>) -> &'static str {
     match source {
         Some(Source::Ginrose) => "ginrose-rosemary (recommended)",
-        Some(Source::Dev) => "ginrose-rosemary dev",
+        Some(Source::Dev) => "Nikkhea (dev_production)",
+        Some(Source::Arthemis) => "Arthemis (dev_unstable)",
         Some(Source::Official) => "Official",
         None => "Custom file",
     }
@@ -74,57 +78,62 @@ fn version_row(config: &Shared) -> adw::ComboRow {
         .build();
     let config = config.clone();
     let filled = row.clone();
-    on_thread(rosemary::releases, move |found| {
-        let releases = match found {
-            Ok(releases) => releases,
-            Err(e) => {
-                filled.set_subtitle(&e);
-                return;
-            }
-        };
-        let newest = releases.iter().find(|r| r.runs_here());
-        let mut labels = vec![match newest {
-            Some(release) => format!("{NEWEST} ({})", release.version()),
-            None => NEWEST.to_string(),
-        }];
-        labels.extend(releases.iter().map(|release| match &release.needs {
-            Some(needs) if !release.runs_here() => {
-                format!("{} (needs Ginrose {needs})", release.version())
-            }
-            _ => release.version().to_string(),
-        }));
-        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-        filled.set_model(Some(&gtk::StringList::new(&labels)));
-        let kept = config.borrow().rosemary_version.clone();
-        let selected = releases
-            .iter()
-            .position(|r| r.tag == kept)
-            .map_or(0, |i| i + 1);
-        filled.set_selected(selected as u32);
-        filled.set_subtitle("Newest updates when a release comes out; a version picked stays");
-        filled.connect_selected_notify(move |row| {
-            let index = row.selected() as usize;
-            config.borrow_mut().rosemary_version = match index {
-                0 => String::new(),
-                _ => releases[index - 1].tag.clone(),
+    on_thread(
+        || rosemary::releases(Source::Ginrose),
+        move |found| {
+            let releases = match found {
+                Ok(releases) => releases,
+                Err(e) => {
+                    filled.set_subtitle(&e);
+                    return;
+                }
             };
-            save(&config);
-        });
-    });
+            let newest = releases.iter().find(|r| r.runs_here());
+            let mut labels = vec![match newest {
+                Some(release) => format!("{NEWEST} ({})", release.version()),
+                None => NEWEST.to_string(),
+            }];
+            labels.extend(releases.iter().map(|release| match &release.needs {
+                Some(needs) if !release.runs_here() => {
+                    format!("{} (needs Ginrose {needs})", release.version())
+                }
+                _ => release.version().to_string(),
+            }));
+            let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+            filled.set_model(Some(&gtk::StringList::new(&labels)));
+            let kept = config.borrow().rosemary_version.clone();
+            let selected = releases
+                .iter()
+                .position(|r| r.tag == kept)
+                .map_or(0, |i| i + 1);
+            filled.set_selected(selected as u32);
+            filled.set_subtitle("Newest updates when a release comes out; a version picked stays");
+            filled.connect_selected_notify(move |row| {
+                let index = row.selected() as usize;
+                config.borrow_mut().rosemary_version = match index {
+                    0 => String::new(),
+                    _ => releases[index - 1].tag.clone(),
+                };
+                save(&config);
+            });
+        },
+    );
     row
 }
 
-/// Offer, in a toast, the newer ginrose-rosemary when the one in use follows
-/// the newest release.
+/// Offer, in a toast, the newer build when the one in use follows its
+/// channel's newest.
 pub fn offer_update(config: &Shared, toasts: &adw::ToastOverlay) {
     let snapshot = config.borrow().clone();
     let toasts = toasts.clone();
     on_thread(
         move || rosemary::update(&snapshot),
         move |found| {
-            let Some(release) = found else { return };
+            let Some((source, release)) = found else {
+                return;
+            };
             let toast = adw::Toast::builder()
-                .title(format!("ginrose-rosemary {} is out", release.version()))
+                .title(format!("{} {} is out", source.label(), release.version()))
                 .button_label("Update")
                 .timeout(0)
                 .build();
@@ -132,11 +141,11 @@ pub fn offer_update(config: &Shared, toasts: &adw::ToastOverlay) {
             toast.connect_button_clicked(move |_| {
                 let (shown, tag) = (shown.clone(), release.tag.clone());
                 on_thread(
-                    move || rosemary::download(Source::Ginrose, Some(&tag), &|_, _| {}),
+                    move || rosemary::download(source, Some(&tag), &|_, _| {}),
                     move |result| {
                         shown.add_toast(adw::Toast::new(&match result {
-                            Ok(_) => "ginrose-rosemary is up to date".to_string(),
-                            Err(e) => format!("Could not update ginrose-rosemary: {e}"),
+                            Ok(_) => format!("{} is up to date", source.label()),
+                            Err(e) => format!("Could not update {}: {e}", source.label()),
                         }));
                     },
                 );
@@ -160,12 +169,17 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
         return group;
     }
     let sources = sources();
-    // With none yet, the one to download.
+    // With none yet, the first one to download.
     let current = match rosemary::kind(&config.borrow()) {
-        Some("ginrose-rosemary") | None => Some(Source::Ginrose),
-        Some("ginrose-rosemary dev") => Some(Source::Dev),
-        Some("official") => Some(Source::Official),
-        Some(_) => None,
+        None => sources[0],
+        Some(kind) => [
+            Source::Official,
+            Source::Ginrose,
+            Source::Dev,
+            Source::Arthemis,
+        ]
+        .into_iter()
+        .find(|source| source.label() == kind),
     };
     let labels: Vec<&str> = sources.iter().map(|s| source_label(*s)).collect();
     let selected = sources.iter().position(|s| *s == current).unwrap_or(0);
@@ -242,7 +256,10 @@ fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
             download_row.set_subtitle(match source {
                 Some(Source::Ginrose) => "From ginrose-rosemary's releases, the version above",
                 Some(Source::Dev) => {
-                    "Follows the dev_production branch: newer fixes, and it may break. Press Download to update it. To go back, pick ginrose-rosemary"
+                    "Nikkhea, the newest build of the dev_production branch: fixes that worked in Arthemis, before a release. It may break"
+                }
+                Some(Source::Arthemis) => {
+                    "Arthemis, the newest build of the dev_unstable branch: everything new, tested on one machine. It may break or crash"
                 }
                 Some(Source::Official) => "From microlift/rosemary's latest release",
                 None => "",

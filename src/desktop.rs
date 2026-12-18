@@ -19,6 +19,18 @@ const ICONS: Icons = &[
     (512, include_bytes!("../assets/icons/512.png")),
 ];
 
+/// Ginrose Arthemis's mark, the same in purple and wine.
+const ARTHEMIS_ICONS: Icons = &[
+    (16, include_bytes!("../assets/arthemis-icons/16.png")),
+    (24, include_bytes!("../assets/arthemis-icons/24.png")),
+    (32, include_bytes!("../assets/arthemis-icons/32.png")),
+    (48, include_bytes!("../assets/arthemis-icons/48.png")),
+    (64, include_bytes!("../assets/arthemis-icons/64.png")),
+    (128, include_bytes!("../assets/arthemis-icons/128.png")),
+    (256, include_bytes!("../assets/arthemis-icons/256.png")),
+    (512, include_bytes!("../assets/arthemis-icons/512.png")),
+];
+
 const STUDIO_ICONS: Icons = &[
     (16, include_bytes!("../assets/studio-icons/16.png")),
     (24, include_bytes!("../assets/studio-icons/24.png")),
@@ -34,6 +46,7 @@ fn icons() -> Icons {
     match flavor::current() {
         Flavor::Player => ICONS,
         Flavor::Studio => STUDIO_ICONS,
+        Flavor::Arthemis => ARTHEMIS_ICONS,
     }
 }
 
@@ -87,14 +100,29 @@ pub fn host_default_command() -> String {
     )
 }
 
-/// The three entries a native install writes, by file name: the launcher, the
-/// client with the links it opens, and a hidden one named after the client's
-/// window, which gives that window its icon.
-pub fn entries(flavor: Flavor, exe: &str) -> [(String, String); 3] {
+/// The entries a native install writes, by file name: the launcher, the client
+/// with the links it opens, and a hidden one named after the client's window,
+/// which gives that window its icon. Ginrose Arthemis has no window entry: its
+/// client's window is Ginrose's too, so that entry stays Ginrose's.
+pub fn entries(flavor: Flavor, exe: &str) -> Vec<(String, String)> {
     let (app, client, window) = (flavor.app_id(), flavor.client_id(), flavor.window_id());
     let schemes = flavor.schemes().join(";");
     match flavor {
-        Flavor::Player => [
+        Flavor::Arthemis => vec![
+            (
+                format!("{app}.desktop"),
+                format!(
+                    "[Desktop Entry]\nType=Application\nName=Ginrose Arthemis\nComment=Testing Roblox launcher with unstable builds, not recommended for use\nExec={exe}\nIcon={app}\nCategories=Game;\nStartupWMClass={app}\n"
+                ),
+            ),
+            (
+                format!("{client}.desktop"),
+                format!(
+                    "[Desktop Entry]\nType=Application\nName=Roblox (Arthemis)\nGenericName=Roblox (Ginrose Arthemis)\nComment=Play Roblox through Ginrose Arthemis\nExec={exe} launch %u\nIcon={app}\nCategories=Game;\nMimeType={schemes};\nStartupNotify=false\n"
+                ),
+            ),
+        ],
+        Flavor::Player => vec![
             (
                 format!("{app}.desktop"),
                 format!(
@@ -114,7 +142,7 @@ pub fn entries(flavor: Flavor, exe: &str) -> [(String, String); 3] {
                 ),
             ),
         ],
-        Flavor::Studio => [
+        Flavor::Studio => vec![
             (
                 format!("{app}.desktop"),
                 format!(
@@ -258,7 +286,8 @@ mod tests {
 
     #[test]
     fn the_player_entries_are_unchanged() {
-        let [settings, player, window] = entries(Flavor::Player, "/bin/ginrose");
+        let [settings, player, window]: [_; 3] =
+            entries(Flavor::Player, "/bin/ginrose").try_into().unwrap();
         assert_eq!(settings.0, "me.daeese.apps.ginrose.desktop");
         assert_eq!(
             settings.1,
@@ -301,8 +330,25 @@ mod tests {
     }
 
     #[test]
+    fn arthemis_leaves_the_window_entry_to_ginrose() {
+        let names: Vec<String> = entries(Flavor::Arthemis, "/bin/ginrose-arthemis")
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "me.daeese.apps.ginrose.arthemis.desktop",
+                "me.daeese.apps.ginrose.arthemis.player.desktop"
+            ]
+        );
+    }
+
+    #[test]
     fn studio_entries_open_its_links_and_name_its_window() {
-        let [settings, client, window] = entries(Flavor::Studio, "/bin/ginrose-studio");
+        let [settings, client, window]: [_; 3] = entries(Flavor::Studio, "/bin/ginrose-studio")
+            .try_into()
+            .unwrap();
         assert_eq!(settings.0, "me.daeese.apps.ginrose.studio.desktop");
         assert!(settings.1.contains("\nName=Ginrose Studio\n"));
         assert!(

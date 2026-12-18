@@ -33,10 +33,11 @@ const STUDIO_USAGE: &str = "usage: ginrose-studio [command]
   uninstall-desktop       remove the menu entries
   status                  a diagnostic: the system, GPUs, Rosemary, Studio and settings";
 
-fn usage() -> &'static str {
+fn usage() -> String {
     match flavor::current() {
-        Flavor::Player => USAGE,
-        Flavor::Studio => STUDIO_USAGE,
+        Flavor::Player => USAGE.to_string(),
+        Flavor::Arthemis => USAGE.replacen("ginrose", "ginrose-arthemis", 1),
+        Flavor::Studio => STUDIO_USAGE.to_string(),
     }
 }
 

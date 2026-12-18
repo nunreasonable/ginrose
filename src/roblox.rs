@@ -34,7 +34,7 @@ pub struct Layout {
 
 pub fn layout_for(flavor: Flavor) -> Layout {
     match flavor {
-        Flavor::Player => Layout {
+        Flavor::Player | Flavor::Arthemis => Layout {
             channel: "MacPlayer",
             zip: "RobloxPlayer.zip",
             bundle_in_zip: "RobloxPlayer.app",
@@ -187,7 +187,7 @@ pub fn latest() -> Result<Build, String> {
     Err(format!(
         "could not ask Roblox for the current version{} ({}){channel}",
         match flavor::current() {
-            Flavor::Player => "",
+            Flavor::Player | Flavor::Arthemis => "",
             Flavor::Studio => " of Roblox Studio",
         },
         failures.join("; ")

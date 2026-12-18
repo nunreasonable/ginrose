@@ -83,7 +83,7 @@ fn installed(config: &Config, lines: &mut Vec<String>) {
         None => "rosemary: not found".into(),
     });
     let client = match flavor {
-        Flavor::Player => "roblox:  ",
+        Flavor::Player | Flavor::Arthemis => "roblox:  ",
         Flavor::Studio => "studio:  ",
     };
     lines.push(format!(
@@ -95,10 +95,9 @@ fn installed(config: &Config, lines: &mut Vec<String>) {
     ));
     lines.push(format!(
         "links:    {}",
-        match (desktop::is_default(), flavor) {
-            (true, Flavor::Player) => "opened by Ginrose",
-            (true, Flavor::Studio) => "opened by Ginrose Studio",
-            (false, _) => "opened by another program",
+        match desktop::is_default() {
+            true => format!("opened by {}", flavor.name()),
+            false => "opened by another program".to_string(),
         }
     ));
     let running = launch::running_builds();
