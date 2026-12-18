@@ -14,12 +14,10 @@ You should have received a copy of the GNU General Public License along with
 this program. If not, see <https://www.gnu.org/licenses/>. The full text is in
 the LICENSE file.
 
-Additional terms, under section 7(e) of the GNU General Public License:
-
-  This license grants no rights to the names "Ginrose" and "Ginrose Studio",
-  their logos and wordmarks (the images in assets/), or the application IDs
-  me.daeese.apps.ginrose and me.daeese.apps.ginrose.studio. You may keep them
-  in a copy you redistribute unmodified. A modified version must use a
-  different name, logo and application ID; see TRADEMARKS.md.
+Additional terms, under section 7 of the GNU General Public License, are in
+EULA.md: keep the credits (7(b), see CREDITS.md), mark changed versions as
+changed (7(c)), and no rights to the names "Ginrose" and "Ginrose Studio",
+their logos and application IDs (7(e)). They apply to versions released after
+18 December 2026. Earlier versions keep the terms in their own COPYRIGHT file.
 
 Ginrose is not affiliated with or endorsed by Roblox Corporation.

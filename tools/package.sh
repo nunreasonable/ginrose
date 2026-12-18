@@ -31,7 +31,7 @@ esac
 out="dist/$name-$version-x86_64$os"
 rm -rf "$out" && mkdir -p "$out"
 install -m755 "target/release/$name" "$out/$name"
-cp install.sh README.md LICENSE "$out/"
+cp install.sh README.md LICENSE COPYRIGHT EULA.md CREDITS.md "$out/"
 tar -czf "$out.tar.gz" -C "$out" .
 files="$out.tar.gz"
 if [ -n "${1:-}" ]; then

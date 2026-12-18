@@ -326,6 +326,8 @@ ginrose-studio status           a diagnostic: what is installed, where, and what
 
 ## Credits
 
+The full list is in [CREDITS.md](CREDITS.md).
+
 - [Rosemary](https://github.com/microlift/rosemary) does the hard part:
   running macOS programs on Linux.
 - [Nutmeg](https://github.com/frolleks/nutmeg) showed how a Rosemary
@@ -336,12 +338,17 @@ ginrose-studio status           a diagnostic: what is installed, where, and what
 ## License
 
 Ginrose is free software under the GNU General Public License, version 3 or
-later; see [COPYRIGHT](COPYRIGHT) and [LICENSE](LICENSE). Rosemary is GPL-3.0
-as well.
+later, with the additional terms in [EULA.md](EULA.md); see
+[COPYRIGHT](COPYRIGHT) and [LICENSE](LICENSE). Rosemary is GPL-3.0 as well.
+Versions released up to 18 December 2026 keep the license they were released
+with.
 
-The names "Ginrose" and "Ginrose Studio", their logos and their application
-IDs are not covered by that license: a modified version has to go by its own
-name. See [TRADEMARKS.md](TRADEMARKS.md).
+In short: every copy and every work with Ginrose's code stays free software,
+keeps the credits in [CREDITS.md](CREDITS.md) and says it is based on Ginrose.
+The names "Ginrose" and "Ginrose Studio", their logos and their application IDs
+are not covered by the license: a version that turns off the check that Roblox
+runs as Roblox signed it, or changes Ginrose beyond what a distribution needs,
+has to go by its own name. See section 3 of [EULA.md](EULA.md).
 
 ### Official builds
 
