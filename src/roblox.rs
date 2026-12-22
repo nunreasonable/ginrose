@@ -96,14 +96,59 @@ fn download_url_on(flavor: Flavor, host: &str, upload: &str, on_channel: bool) -
         true => "channel/common/mac",
         false => "mac",
     };
-    format!("{host}/{dir}{CPU_DIR}/{upload}-{}", layout_for(flavor).zip)
+    format!(
+        "{host}/{dir}{}/{upload}-{}",
+        cpu_dir(),
+        layout_for(flavor).zip
+    )
 }
 
-/// The client for this machine's CPU: the x86_64 one is the plain mac build.
-#[cfg(target_arch = "aarch64")]
-const CPU_DIR: &str = "/arm64";
-#[cfg(not(target_arch = "aarch64"))]
-const CPU_DIR: &str = "";
+/// The Mach-O CPU types of the two clients.
+const CPU_X86_64: (u32, &str) = (0x0100_0007, "x86_64");
+const CPU_ARM64: (u32, &str) = (0x0100_000c, "arm64");
+
+/// Rosemary's kernel module. Darwin arm64 code reads its thread data from
+/// TPIDRRO_EL0, which only the module lets Rosemary set on aarch64 Linux.
+const ROSEMARY_DEVICE: &str = "/dev/rosemary";
+
+/// The client Rosemary can run here, as its Mach-O CPU type and name. The
+/// ARM Mac client has arm64 code alone, which Rosemary runs only through its
+/// kernel module, and a Flatpak cannot reach the module. Without it, Rosemary
+/// recompiles the x86_64 client.
+pub fn client_cpu() -> (u32, &'static str) {
+    match cfg!(target_arch = "aarch64") && std::fs::File::open(ROSEMARY_DEVICE).is_ok() {
+        true => CPU_ARM64,
+        false => CPU_X86_64,
+    }
+}
+
+/// Where the CDN keeps the client for [`client_cpu`]: the x86_64 one is the
+/// plain mac build.
+fn cpu_dir() -> &'static str {
+    match client_cpu() == CPU_X86_64 {
+        true => "",
+        false => "/arm64",
+    }
+}
+
+/// Whether the Mach-O at `path` has code for `cpu`, read from its header.
+fn has_code_for(path: &Path, cpu: u32) -> bool {
+    let mut head = [0u8; 4096];
+    let Ok(read) = std::fs::File::open(path).and_then(|mut file| file.read(&mut head)) else {
+        return false;
+    };
+    let head = &head[..read];
+    let word = |at: usize| head.get(at..at + 4).map(|b| [b[0], b[1], b[2], b[3]]);
+    let be = |at| word(at).map(u32::from_be_bytes);
+    match be(0) {
+        // A universal binary: a count, then 20 bytes per slice, CPU type first.
+        Some(0xcafe_babe) => (0..be(4).unwrap_or(0) as usize)
+            .take(head.len() / 20)
+            .any(|slice| be(8 + slice * 20) == Some(cpu)),
+        Some(0xcffa_edfe) => word(4).map(u32::from_le_bytes) == Some(cpu),
+        _ => false,
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Build {
@@ -122,11 +167,12 @@ impl Build {
         self.directory().join(layout().app)
     }
 
+    /// Whether the build is there with code Rosemary can run here. An ARM
+    /// machine that gains or loses Rosemary's kernel module needs the other
+    /// client in the same folder.
     pub fn is_installed(&self) -> bool {
-        self.app()
-            .join("Contents/MacOS")
-            .join(layout().executable)
-            .is_file()
+        let executable = self.app().join("Contents/MacOS").join(layout().executable);
+        executable.is_file() && has_code_for(&executable, client_cpu().0)
     }
 }
 
@@ -479,13 +525,15 @@ mod tests {
         assert_eq!(
             download_url_on(Flavor::Player, CDN[0], "version-212bac6bdccd4673", false),
             format!(
-                "https://setup.rbxcdn.com/mac{CPU_DIR}/version-212bac6bdccd4673-RobloxPlayer.zip"
+                "https://setup.rbxcdn.com/mac{}/version-212bac6bdccd4673-RobloxPlayer.zip",
+                cpu_dir()
             )
         );
         assert_eq!(
             download_url_on(Flavor::Studio, CDN[0], "version-a7baca1cb08a4943", false),
             format!(
-                "https://setup.rbxcdn.com/mac{CPU_DIR}/version-a7baca1cb08a4943-RobloxStudioApp.zip"
+                "https://setup.rbxcdn.com/mac{}/version-a7baca1cb08a4943-RobloxStudioApp.zip",
+                cpu_dir()
             )
         );
         let player = layout_for(Flavor::Player);
@@ -501,6 +549,29 @@ mod tests {
     }
 
     #[test]
+    fn a_client_counts_only_with_code_for_the_cpu_asked() {
+        let dir = std::env::temp_dir().join(format!("ginrose-cpu-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let thin = dir.join("thin");
+        let mut header = vec![0xcf, 0xfa, 0xed, 0xfe];
+        header.extend_from_slice(&CPU_X86_64.0.to_le_bytes());
+        std::fs::write(&thin, &header).unwrap();
+        let fat = dir.join("fat");
+        let mut header = vec![0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2];
+        for cpu in [CPU_ARM64.0, CPU_X86_64.0] {
+            header.extend_from_slice(&cpu.to_be_bytes());
+            header.extend_from_slice(&[0; 16]);
+        }
+        std::fs::write(&fat, &header).unwrap();
+        assert!(has_code_for(&thin, CPU_X86_64.0));
+        assert!(!has_code_for(&thin, CPU_ARM64.0));
+        assert!(has_code_for(&fat, CPU_ARM64.0));
+        assert!(has_code_for(&fat, CPU_X86_64.0));
+        assert!(!has_code_for(&dir.join("missing"), CPU_X86_64.0));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_deploy_channel_has_its_own_version_and_zip() {
         assert_eq!(
             version_urls_on(Flavor::Player, Some("zbisect012"))[0],
@@ -509,7 +580,8 @@ mod tests {
         assert_eq!(
             download_url_on(Flavor::Player, CDN[0], "version-f72abf01b4134489", true),
             format!(
-                "https://setup.rbxcdn.com/channel/common/mac{CPU_DIR}/version-f72abf01b4134489-RobloxPlayer.zip"
+                "https://setup.rbxcdn.com/channel/common/mac{}/version-f72abf01b4134489-RobloxPlayer.zip",
+                cpu_dir()
             )
         );
     }
