@@ -12,7 +12,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use sha1::{Digest, Sha1};
 
@@ -145,11 +145,16 @@ const BRIDGE_SOURCES: [(&str, &str); 2] = [
 /// C++ compilers to build the bridge with, in the order tried.
 const COMPILERS: [&str; 3] = ["c++", "g++", "clang++"];
 
+/// Whose DLSS is, for the player.
+pub const NOTICE: &str =
+    "NVIDIA DLSS belongs to NVIDIA. Ginrose is not affiliated with NVIDIA or endorsed by it.";
+
+/// Why the Flatpak has none of it.
+pub const NOT_IN_FLATPAK: &str = "DLSS needs a C++ compiler to build Ginrose's bridge to it, \
+     which the Flatpak does not have. Install Ginrose from another package to use it";
+
 /// The version shown to the player.
 pub const VERSION: &str = "310.9.16";
-
-/// NVIDIA's PCI vendor id.
-const NVIDIA: &str = "10de";
 
 fn url(file: &Pinned) -> String {
     format!(
@@ -193,12 +198,9 @@ fn wanted_stamp() -> String {
 }
 
 /// Whether this machine can use it: NVIDIA's library is for Linux, and runs
-/// on a card with NVIDIA's own driver.
+/// on GeForce RTX cards with NVIDIA's own driver.
 pub fn available() -> bool {
-    cfg!(target_os = "linux")
-        && gpu::list()
-            .iter()
-            .any(|g| g.id.starts_with(NVIDIA) && g.driver == "nvidia")
+    cfg!(target_os = "linux") && gpu::list().iter().any(gpu::Gpu::runs_dlss)
 }
 
 /// The bridge, when everything is downloaded, built and its license
@@ -248,6 +250,30 @@ fn compiler() -> Option<PathBuf> {
     })
 }
 
+/// What building the bridge needs and this machine lacks, found out before
+/// the player reads a license and downloads anything.
+pub fn ready() -> Result<PathBuf, String> {
+    if paths::in_flatpak() {
+        return Err(NOT_IN_FLATPAK.into());
+    }
+    let compiler =
+        compiler().ok_or("building the bridge needs a C++ compiler: install g++ or clang")?;
+    let mut check = Command::new(&compiler)
+        .args(["-x", "c++", "-fsyntax-only", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("could not run {}: {e}", compiler.display()))?;
+    if let Some(mut source) = check.stdin.take() {
+        let _ = source.write_all(b"#include <vulkan/vulkan.h>\n");
+    }
+    match check.wait() {
+        Ok(status) if status.success() => Ok(compiler),
+        _ => Err("building the bridge needs the Vulkan headers: install vulkan-headers (libvulkan-dev on Debian and Ubuntu)".into()),
+    }
+}
+
 /// Download one file into `to`, checked; `progress` gets the bytes so far.
 fn fetch(file: &Pinned, to: &Path, progress: &dyn Fn(u64)) -> Result<(), String> {
     let partial = to.with_extension("part");
@@ -284,14 +310,7 @@ fn fetch(file: &Pinned, to: &Path, progress: &dyn Fn(u64)) -> Result<(), String>
 /// Download NVIDIA's files and build the bridge, after the player accepted
 /// the license.
 pub fn install(progress: roblox::Progress) -> Result<PathBuf, String> {
-    let Some(compiler) = compiler() else {
-        return Err(match paths::in_flatpak() {
-            true => {
-                "building the bridge needs a C++ compiler, which the Flatpak does not have".into()
-            }
-            false => "building the bridge needs a C++ compiler: install g++ or clang".into(),
-        });
-    };
+    let compiler = ready()?;
     let dir = dir();
     let sdk = dir.join("sdk");
     std::fs::create_dir_all(&sdk).map_err(|e| e.to_string())?;
@@ -332,9 +351,6 @@ pub fn install(progress: roblox::Progress) -> Result<PathBuf, String> {
     if !output.status.success() {
         let _ = std::fs::remove_file(&partial);
         let errors = String::from_utf8_lossy(&output.stderr);
-        if errors.contains("vulkan/vulkan.h") {
-            return Err("building the bridge needs the Vulkan headers: install vulkan-headers (libvulkan-dev on Debian and Ubuntu)".into());
-        }
         let last: Vec<&str> = errors.lines().rev().take(4).collect();
         return Err(format!(
             "the bridge did not build: {}",
@@ -439,24 +455,31 @@ pub const FRAMES: [u32; 3] = [2, 3, 4];
 
 /// Whether this launch runs DLSS Frame Generation.
 pub fn active(config: &crate::config::Config) -> bool {
-    config.dlss_frame_generation && installed().is_some()
+    config.dlss_frame_generation
+        && gpu::in_use(&config.gpu).is_some_and(|gpu| gpu.makes_frames())
+        && installed().is_some()
 }
 
 /// Whether this launch cleans up the scene with DLSS.
 pub fn picture_active(config: &crate::config::Config) -> bool {
-    config.dlss_picture && installed().is_some()
+    config.dlss_picture
+        && gpu::in_use(&config.gpu).is_some_and(|gpu| gpu.runs_dlss())
+        && installed().is_some()
 }
 
 /// Tell Rosemary where the bridge is and what to use it for, when the player
 /// turned something of it on.
 pub fn environment(config: &crate::config::Config, command: &mut std::process::Command) {
-    if (config.dlss_frame_generation || config.dlss_picture)
+    // Asked for on a card that cannot do it, frame generation would keep the
+    // bridge from starting, and the rest of DLSS with it.
+    let (makes, cleans) = (active(config), picture_active(config));
+    if (makes || cleans)
         && let Some(bridge) = installed()
     {
         command.env("ROSEMARY_DLSSG_LIBRARY", bridge);
         command.env("ROSEMARY_DLSSG_CAMERA", ROBLOX_CAMERA);
-        let several = crate::gpu::in_use(&config.gpu).is_some_and(|gpu| gpu.makes_several_frames());
-        let frames = if !config.dlss_frame_generation {
+        let several = gpu::in_use(&config.gpu).is_some_and(|gpu| gpu.makes_several_frames());
+        let frames = if !makes {
             1
         } else if several && FRAMES.contains(&config.dlss_frames) {
             config.dlss_frames
@@ -464,7 +487,7 @@ pub fn environment(config: &crate::config::Config, command: &mut std::process::C
             FRAMES[0]
         };
         command.env("ROSEMARY_DLSSG_FRAMES", frames.to_string());
-        if config.dlss_picture {
+        if cleans {
             command.env("ROSEMARY_DLSS_PICTURE", MODES[mode(config)].id);
             command.env("ROSEMARY_DLSS_FRACTION", ROBLOX_FRACTION);
         }

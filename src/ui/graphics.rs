@@ -149,8 +149,7 @@ pub fn page(config: &Shared) -> gtk::Widget {
     if !studio && smooth_motion::available() {
         page.add(&smooth_motion_group(config));
     }
-    // Testing only, until Rosemary uses the library.
-    if !studio && flavor::is_arthemis() && dlss::available() {
+    if !studio && dlss::available() {
         page.add(&dlss_group(config));
     }
     page.upcast()
@@ -244,10 +243,21 @@ type DlssChoice = fn(&mut Config) -> &mut bool;
 /// license, and downloads NVIDIA's libraries once it is accepted.
 fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
     let group = group(
-        "NVIDIA DLSS",
-        "Ginrose does not come with it: when you turn on one of these, NVIDIA's files are \
-         downloaded from NVIDIA and Ginrose's bridge to them is built with your C++ compiler",
+        "NVIDIA DLSS (experimental)",
+        &format!(
+            "Ginrose does not come with it: when you turn on one of these, NVIDIA's files are \
+             downloaded from NVIDIA and Ginrose's bridge to them is built with your C++ \
+             compiler. {}",
+            dlss::NOTICE
+        ),
     );
+    if crate::paths::in_flatpak() {
+        let row = adw::ActionRow::new();
+        row.set_title("Not in the Flatpak");
+        row.set_subtitle(dlss::NOT_IN_FLATPAK);
+        group.add(&row);
+        return group;
+    }
     let installed = dlss::installed().is_some();
     let picture = switch_row(
         "DLSS",
@@ -326,6 +336,7 @@ fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
             set_sensitive(false);
             line.set_visible(true);
             line.set_text("Getting NVIDIA's license");
+            bar.set_visible(false);
             let (config, set_quietly, set_sensitive, describe) = (
                 config.clone(),
                 set_quietly.clone(),
@@ -333,7 +344,8 @@ fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
                 describe.clone(),
             );
             let (switch, bar, line) = (switch.clone(), bar.clone(), line.clone());
-            on_thread(dlss::license, move |text| match text {
+            let license = || dlss::ready().and_then(|_| dlss::license());
+            on_thread(license, move |text| match text {
                 Err(e) => {
                     set_sensitive(true);
                     line.set_text(&e);
@@ -413,8 +425,8 @@ fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
         let config = config.clone();
         combo_row(
             "DLSS mode",
-            "The smaller modes draw the scene with fewer pixels and DLSS enlarges it, which \
-             raises FPS when your graphics card is what holds it back. The interface stays sharp",
+            // Short: a longer one leaves the picked mode no room.
+            "Smaller modes draw fewer pixels, for more FPS",
             &labels,
             picked as u32,
             move |at| {
@@ -427,9 +439,13 @@ fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
     };
     group.add(&picture);
     group.add(&mode);
-    group.add(&generation);
-    // Only GeForce RTX 50 cards make more than 2x.
-    if gpu::in_use(&config.borrow().gpu).is_some_and(|gpu| gpu.makes_several_frames()) {
+    // GeForce RTX 40 cards and newer make frames, and only RTX 50 ones more
+    // than 2x.
+    let card = gpu::in_use(&config.borrow().gpu);
+    if card.as_ref().is_some_and(|gpu| gpu.makes_frames()) {
+        group.add(&generation);
+    }
+    if card.is_some_and(|gpu| gpu.makes_several_frames()) {
         group.add(&frames);
     }
     group.add(&stored);
@@ -442,11 +458,12 @@ fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
 fn ask_license(near: &impl IsA<gtk::Widget>, text: &str, answer: impl Fn(bool) + 'static) {
     let dialog = adw::AlertDialog::new(
         Some("NVIDIA RTX SDKs License"),
-        Some(
-            "DLSS is NVIDIA's, under NVIDIA's license, not Ginrose's. \
-             Only an adult can accept it; if you are under the age of majority where \
-             you live, a parent or guardian must accept it for you.",
-        ),
+        Some(&format!(
+            "{} It comes under NVIDIA's license, not Ginrose's. Only an adult can accept it; \
+             if you are under the age of majority where you live, a parent or guardian must \
+             accept it for you.",
+            dlss::NOTICE
+        )),
     );
     let view = gtk::TextView::new();
     view.set_editable(false);

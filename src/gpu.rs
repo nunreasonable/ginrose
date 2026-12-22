@@ -27,14 +27,42 @@ pub struct Gpu {
 /// the first whose DLSS makes more than one frame between two drawn.
 const FIRST_MULTI_FRAME: u32 = 0x2b80;
 
+/// The first id of its Ada cards (GeForce RTX 40), the first with DLSS Frame
+/// Generation.
+const FIRST_FRAMES: u32 = 0x2680;
+
+/// The first id of its Ampere cards (GeForce RTX 30). Everything since runs
+/// DLSS.
+const FIRST_AMPERE: u32 = 0x2200;
+
+/// The ids of its Turing cards with RTX (GeForce RTX 20). The GTX 16 ones,
+/// which cannot run DLSS, are past them.
+const TURING_RTX: std::ops::Range<u32> = 0x1e00..0x1f80;
+
 impl Gpu {
+    /// The PCI device id, on an NVIDIA card with NVIDIA's own driver.
+    fn nvidia_device(&self) -> Option<u32> {
+        let mut parts = self.id.split(':');
+        if parts.next() != Some("10de") || self.driver != "nvidia" {
+            return None;
+        }
+        u32::from_str_radix(parts.next()?, 16).ok()
+    }
+
+    /// Whether NVIDIA DLSS runs on this card.
+    pub fn runs_dlss(&self) -> bool {
+        self.nvidia_device()
+            .is_some_and(|d| d >= FIRST_AMPERE || TURING_RTX.contains(&d))
+    }
+
+    /// Whether DLSS Frame Generation runs on this card.
+    pub fn makes_frames(&self) -> bool {
+        self.nvidia_device().is_some_and(|d| d >= FIRST_FRAMES)
+    }
+
     /// Whether DLSS Frame Generation can make 3x and 4x on this card.
     pub fn makes_several_frames(&self) -> bool {
-        let mut parts = self.id.split(':');
-        let (Some(vendor), Some(device)) = (parts.next(), parts.next()) else {
-            return false;
-        };
-        vendor == "10de" && u32::from_str_radix(device, 16).is_ok_and(|d| d >= FIRST_MULTI_FRAME)
+        self.nvidia_device().is_some_and(|d| d >= FIRST_MULTI_FRAME)
     }
 }
 
@@ -395,6 +423,25 @@ mod tests {
         assert!(nvidia("10de:2b85:1").makes_several_frames());
         assert!(!nvidia("10de:2684").makes_several_frames());
         assert!(!nvidia("1002:7550").makes_several_frames());
+    }
+
+    #[test]
+    fn each_generation_gets_the_dlss_it_can_run() {
+        let runs = |id| {
+            let card = nvidia(id);
+            (card.runs_dlss(), card.makes_frames())
+        };
+        assert_eq!(runs("10de:1b80"), (false, false), "GTX 1080");
+        assert_eq!(runs("10de:2184"), (false, false), "GTX 1660");
+        assert_eq!(runs("10de:1f82"), (false, false), "GTX 1650");
+        assert_eq!(runs("10de:1f08"), (true, false), "RTX 2060");
+        assert_eq!(runs("10de:2503"), (true, false), "RTX 3060");
+        assert_eq!(runs("10de:2882"), (true, true), "RTX 4060");
+        assert_eq!(runs("10de:2d04"), (true, true), "RTX 5060 Ti");
+        assert_eq!(runs("1002:7550"), (false, false), "not NVIDIA's");
+        let mut open = nvidia("10de:2d04");
+        open.driver = "nouveau".into();
+        assert!(!open.runs_dlss(), "not NVIDIA's driver");
     }
 
     const IDS: &str = "# comment\n8086  Intel Corporation\n\t4680  Alder Lake-S GT1 [UHD Graphics 770]\n\t\t1458 418d  Board\n10de  NVIDIA Corporation\n\t2d04  GB206 [GeForce RTX 5060 Ti]\n1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t7480  Navi 33 [Radeon RX 7600/7600 XT]\n";

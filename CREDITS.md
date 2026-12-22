@@ -36,3 +36,9 @@ from:
   message format.
 - Sober's `asset_overlay` and Bloxstrap's mods were the model for the asset
   overlay.
+
+## NVIDIA DLSS
+
+NVIDIA DLSS belongs to NVIDIA. Ginrose is not affiliated with NVIDIA or
+endorsed by it, and does not come with DLSS: a player who turns it on
+downloads it from NVIDIA, under NVIDIA's own license.
