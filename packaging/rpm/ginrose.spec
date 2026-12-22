@@ -7,7 +7,7 @@
 %global debug_package %{nil}
 
 Name:           ginrose
-Version:        26.1.4.0
+Version:        26.1.5.0
 Release:        1%{?dist}
 Summary:        Roblox launcher for Linux, built around Rosemary
 # Ginrose is GPL-3.0-or-later; the rest are the statically linked crates'.
@@ -101,6 +101,13 @@ rm -r %{buildroot}%{_datadir}/licenses
 %{_datadir}/metainfo/me.daeese.apps.ginrose.studio.metainfo.xml
 
 %changelog
+* Tue Dec 22 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.5.0-1
+- ginrose-rosemary 26.1.5.0, on Rosemary 0.6.1
+- Optional DLSS support, experimental and off until turned on
+- NVIDIA Smooth Motion and a microphone choice in the launcher
+- The launcher follows the desktop's light or dark preference
+- On ARM, the Roblox client that Rosemary can run there
+
 * Fri Dec 18 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.4.0-1
 - ginrose-rosemary 26.1.4.0, on Rosemary 0.6.0: Roblox opens again
 - Light text on the launcher's dark grounds on every desktop
