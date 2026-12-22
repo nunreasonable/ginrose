@@ -261,7 +261,7 @@ fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
     let installed = dlss::installed().is_some();
     let picture = switch_row(
         "DLSS",
-        "Cleans up edges and flicker in the scene, before the interface is drawn over it",
+        "Cleans up edges and flicker in the scene. Roblox's lowest graphics levels run without it",
         config.borrow().dlss_picture && installed,
         |_| {},
     );
