@@ -270,13 +270,13 @@ fn environment(config: &Config, command: &mut Command) {
             false => command.env("ROSEMARY_CONTROL_EDIT_KEYS", "1"),
         };
     }
-    if config.mangohud {
-        command.env("MANGOHUD", "1");
-    }
+    crate::mangohud::environment(config, command);
     if !studio {
         crate::region::environment(config, command);
     }
     crate::hud::environment(config, command);
+    crate::dlss::environment(config, command);
+    crate::smooth_motion::environment(config, command);
     if paths::in_flatpak() {
         // Matches the client entry the package exports, for the window's icon.
         command.env("SDL_APP_ID", flavor::current().client_id());

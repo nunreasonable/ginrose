@@ -23,6 +23,21 @@ pub struct Gpu {
     pub driver: String,
 }
 
+/// The first PCI device id of NVIDIA's Blackwell cards (GeForce RTX 50),
+/// the first whose DLSS makes more than one frame between two drawn.
+const FIRST_MULTI_FRAME: u32 = 0x2b80;
+
+impl Gpu {
+    /// Whether DLSS Frame Generation can make 3x and 4x on this card.
+    pub fn makes_several_frames(&self) -> bool {
+        let mut parts = self.id.split(':');
+        let (Some(vendor), Some(device)) = (parts.next(), parts.next()) else {
+            return false;
+        };
+        vendor == "10de" && u32::from_str_radix(device, 16).is_ok_and(|d| d >= FIRST_MULTI_FRAME)
+    }
+}
+
 /// Where `pci.ids` is, by distribution.
 const PCI_IDS: &[&str] = &[
     "/usr/share/hwdata/pci.ids",
@@ -221,16 +236,22 @@ fn parse_pciconf(text: &str) -> Vec<Gpu> {
 
 /// The folders the Vulkan loader looks for driver manifests in, in its order.
 fn icd_dirs() -> Vec<PathBuf> {
+    vulkan_dirs("icd.d")
+}
+
+/// Where the Vulkan loader looks for manifests of one kind (`icd.d`,
+/// `implicit_layer.d`), in its order.
+pub fn vulkan_dirs(kind: &str) -> Vec<PathBuf> {
     let list = |var: &str, fallback: &str| {
         let value = std::env::var(var).ok().filter(|v| !v.is_empty());
         value
             .unwrap_or_else(|| fallback.to_string())
             .split(':')
-            .map(|dir| Path::new(dir).join("vulkan/icd.d"))
+            .map(|dir| Path::new(dir).join("vulkan").join(kind))
             .collect::<Vec<_>>()
     };
     let mut dirs = list("XDG_CONFIG_DIRS", "/etc/xdg");
-    dirs.push(PathBuf::from("/etc/vulkan/icd.d"));
+    dirs.push(Path::new("/etc/vulkan").join(kind));
     dirs.extend(list("XDG_DATA_DIRS", "/usr/local/share:/usr/share"));
     let mut unique = Vec::new();
     for dir in dirs {
@@ -317,6 +338,18 @@ fn icds_in(dirs: &[PathBuf], driver: &str) -> Vec<PathBuf> {
     found
 }
 
+/// The GPU Roblox draws with: the one chosen, or else the one Rosemary takes
+/// by itself, a dedicated GPU first.
+pub fn in_use(chosen: &str) -> Option<Gpu> {
+    let gpus = list();
+    let dedicated = |g: &&Gpu| matches!(g.driver.as_str(), "nvidia" | "amdgpu");
+    gpus.iter()
+        .find(|g| g.id == chosen)
+        .or_else(|| gpus.iter().find(dedicated))
+        .or_else(|| gpus.first())
+        .cloned()
+}
+
 /// Make Rosemary draw with `chosen`, when it is on this machine: by name for
 /// ginrose-rosemary, and by limiting Vulkan to that card's driver for any.
 /// NVIDIA's driver also gets a shader cache big enough for Roblox. A GPU that
@@ -346,6 +379,23 @@ pub fn environment(chosen: &str, command: &mut Command) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn nvidia(id: &str) -> Gpu {
+        Gpu {
+            id: id.into(),
+            pci: String::new(),
+            name: String::new(),
+            driver: "nvidia".into(),
+        }
+    }
+
+    #[test]
+    fn only_blackwell_cards_make_several_frames() {
+        assert!(nvidia("10de:2d04").makes_several_frames());
+        assert!(nvidia("10de:2b85:1").makes_several_frames());
+        assert!(!nvidia("10de:2684").makes_several_frames());
+        assert!(!nvidia("1002:7550").makes_several_frames());
+    }
 
     const IDS: &str = "# comment\n8086  Intel Corporation\n\t4680  Alder Lake-S GT1 [UHD Graphics 770]\n\t\t1458 418d  Board\n10de  NVIDIA Corporation\n\t2d04  GB206 [GeForce RTX 5060 Ti]\n1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t7480  Navi 33 [Radeon RX 7600/7600 XT]\n";
 

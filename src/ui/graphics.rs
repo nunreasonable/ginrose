@@ -2,9 +2,17 @@
 //! Studio has it too, without the game's frame cap and quality.
 
 use adw::prelude::*;
+use gtk::glib;
 
-use super::{QUALITIES, Shared, combo_row, group, rosemary_switch, save, switch_row};
-use crate::{flavor, gpu};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use super::{
+    QUALITIES, Shared, button_row, combo_row, group, on_thread, progress_area, rosemary_switch,
+    save, switch_row,
+};
+use crate::config::Config;
+use crate::{dlss, flavor, gpu, smooth_motion};
 
 /// A frame pacing choice: the name, whether VSync is on, and Rosemary's
 /// presentation mode.
@@ -126,7 +134,7 @@ pub fn page(config: &Shared) -> gtk::Widget {
     let shared = config.clone();
     performance.add(&switch_row(
         "MangoHud",
-        "Show the MangoHud overlay",
+        "Show the MangoHud overlay, with the frame generation in use and the CPU and GPU",
         c.mangohud,
         move |on| {
             shared.borrow_mut().mangohud = on;
@@ -138,6 +146,13 @@ pub fn page(config: &Shared) -> gtk::Widget {
     }
     page.add(&performance);
     page.add(&hud_group(config));
+    if !studio && smooth_motion::available() {
+        page.add(&smooth_motion_group(config));
+    }
+    // Testing only, until Rosemary uses the library.
+    if !studio && flavor::is_arthemis() && dlss::available() {
+        page.add(&dlss_group(config));
+    }
     page.upcast()
 }
 
@@ -198,6 +213,303 @@ fn hud_group(config: &Shared) -> adw::PreferencesGroup {
         },
     ));
     group
+}
+
+/// NVIDIA Smooth Motion, which the driver has: nothing to download.
+fn smooth_motion_group(config: &Shared) -> adw::PreferencesGroup {
+    let group = group(
+        "NVIDIA Smooth Motion",
+        "The NVIDIA driver makes a frame between each two Roblox draws, for twice the frames on \
+         screen. Needs a GeForce RTX 40 or newer. It adds a little input lag, and helps most \
+         where Roblox draws less than half your monitor's refresh rate. DLSS Frame Generation, \
+         when installed and on, runs instead",
+    );
+    let shared = config.clone();
+    group.add(&switch_row(
+        "Smooth Motion",
+        "MangoHud says 2x when the driver is making frames",
+        config.borrow().smooth_motion,
+        move |on| {
+            shared.borrow_mut().smooth_motion = on;
+            save(&shared);
+        },
+    ));
+    group
+}
+
+/// One of the things DLSS does, by its field in the settings.
+type DlssChoice = fn(&mut Config) -> &mut bool;
+
+/// NVIDIA DLSS: turning one of its switches on the first time shows NVIDIA's
+/// license, and downloads NVIDIA's libraries once it is accepted.
+fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
+    let group = group(
+        "NVIDIA DLSS",
+        "Ginrose does not come with it: when you turn on one of these, NVIDIA's files are \
+         downloaded from NVIDIA and Ginrose's bridge to them is built with your C++ compiler",
+    );
+    let installed = dlss::installed().is_some();
+    let picture = switch_row(
+        "DLSS",
+        "Cleans up edges and flicker in the scene, before the interface is drawn over it",
+        config.borrow().dlss_picture && installed,
+        |_| {},
+    );
+    let generation = switch_row(
+        "Frame generation",
+        "Shows frames made by DLSS between each two the game draws",
+        config.borrow().dlss_frame_generation && installed,
+        |_| {},
+    );
+    let choices: [(adw::SwitchRow, DlssChoice); 2] = [
+        (picture.clone(), |config| &mut config.dlss_picture),
+        (generation.clone(), |config| {
+            &mut config.dlss_frame_generation
+        }),
+    ];
+    let (stored, delete) = button_row("Installed", "", "Delete");
+    delete.add_css_class("destructive-action");
+    let (area, bar, line) = progress_area();
+    let describe = {
+        let (stored, delete) = (stored.clone(), delete.clone());
+        move || {
+            let installed = dlss::installed();
+            stored.set_subtitle(&match &installed {
+                Some(path) => format!("Version {}, bridge in {}", dlss::VERSION, path.display()),
+                None => "Not installed".to_string(),
+            });
+            delete.set_sensitive(installed.is_some());
+        }
+    };
+    describe();
+
+    // Set while a switch is moved back by the code, so that is not taken
+    // as the player's own change.
+    let quiet = Rc::new(Cell::new(false));
+    let set_quietly = {
+        let quiet = quiet.clone();
+        move |switch: &adw::SwitchRow, on: bool| {
+            quiet.set(true);
+            switch.set_active(on);
+            quiet.set(false);
+        }
+    };
+    // One download at a time, whichever switch asked for it.
+    let set_sensitive = {
+        let (picture, generation) = (picture.clone(), generation.clone());
+        move |on: bool| {
+            picture.set_sensitive(on);
+            generation.set_sensitive(on);
+        }
+    };
+    for (switch, choice) in choices.clone() {
+        let (config, quiet, set_quietly, set_sensitive, describe) = (
+            config.clone(),
+            quiet.clone(),
+            set_quietly.clone(),
+            set_sensitive.clone(),
+            describe.clone(),
+        );
+        let (bar, line) = (bar.clone(), line.clone());
+        switch.connect_active_notify(move |switch| {
+            if quiet.get() {
+                return;
+            }
+            let on = switch.is_active();
+            if !on || dlss::installed().is_some() {
+                *choice(&mut config.borrow_mut()) = on;
+                save(&config);
+                return;
+            }
+            // Off until the license is accepted and the download is done.
+            set_quietly(switch, false);
+            set_sensitive(false);
+            line.set_visible(true);
+            line.set_text("Getting NVIDIA's license");
+            let (config, set_quietly, set_sensitive, describe) = (
+                config.clone(),
+                set_quietly.clone(),
+                set_sensitive.clone(),
+                describe.clone(),
+            );
+            let (switch, bar, line) = (switch.clone(), bar.clone(), line.clone());
+            on_thread(dlss::license, move |text| match text {
+                Err(e) => {
+                    set_sensitive(true);
+                    line.set_text(&e);
+                }
+                Ok(text) => {
+                    line.set_text("");
+                    let near = switch.clone();
+                    ask_license(&near, &text, move |accepted| {
+                        if !accepted {
+                            set_sensitive(true);
+                            return;
+                        }
+                        let (config, set_quietly, set_sensitive, describe) = (
+                            config.clone(),
+                            set_quietly.clone(),
+                            set_sensitive.clone(),
+                            describe.clone(),
+                        );
+                        let shown = switch.clone();
+                        download(&switch, &bar, &line, move |done| {
+                            if done {
+                                // Another one left on before an update or a
+                                // deletion shows as off: it stays off.
+                                config.borrow_mut().dlss_picture = false;
+                                config.borrow_mut().dlss_frame_generation = false;
+                                *choice(&mut config.borrow_mut()) = true;
+                                save(&config);
+                                set_quietly(&shown, true);
+                            }
+                            set_sensitive(true);
+                            describe();
+                        });
+                    });
+                }
+            });
+        });
+    }
+    {
+        let (config, describe, line) = (config.clone(), describe.clone(), line.clone());
+        delete.connect_clicked(move |_| {
+            for (switch, choice) in &choices {
+                *choice(&mut config.borrow_mut()) = false;
+                set_quietly(switch, false);
+            }
+            save(&config);
+            if let Err(e) = dlss::remove() {
+                line.set_text(&format!("Could not delete it: {e}"));
+            }
+            describe();
+        });
+    }
+    let labels = dlss::FRAMES.map(|frames| format!("{frames}x"));
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let picked = dlss::FRAMES
+        .iter()
+        .position(|&frames| frames == config.borrow().dlss_frames)
+        .unwrap_or(0);
+    let frames = {
+        let config = config.clone();
+        combo_row(
+            "Frames",
+            "Frames on screen for each one Roblox draws. Each extra frame adds a little input \
+             lag, and frames past your monitor's refresh rate are not shown",
+            &labels,
+            picked as u32,
+            move |at| {
+                if let Some(&frames) = dlss::FRAMES.get(at as usize) {
+                    config.borrow_mut().dlss_frames = frames;
+                    save(&config);
+                }
+            },
+        )
+    };
+    let labels = dlss::MODES.map(|mode| mode.label);
+    let picked = dlss::mode(&config.borrow());
+    let mode = {
+        let config = config.clone();
+        combo_row(
+            "DLSS mode",
+            "The smaller modes draw the scene with fewer pixels and DLSS enlarges it, which \
+             raises FPS when your graphics card is what holds it back. The interface stays sharp",
+            &labels,
+            picked as u32,
+            move |at| {
+                if let Some(mode) = dlss::MODES.get(at as usize) {
+                    config.borrow_mut().dlss_mode = mode.id.into();
+                    save(&config);
+                }
+            },
+        )
+    };
+    group.add(&picture);
+    group.add(&mode);
+    group.add(&generation);
+    // Only GeForce RTX 50 cards make more than 2x.
+    if gpu::in_use(&config.borrow().gpu).is_some_and(|gpu| gpu.makes_several_frames()) {
+        group.add(&frames);
+    }
+    group.add(&stored);
+    group.add(&area);
+    group
+}
+
+/// NVIDIA's license, to scroll through and accept or not. Only an adult can
+/// accept it, or a parent or guardian for a minor: the dialog says so.
+fn ask_license(near: &impl IsA<gtk::Widget>, text: &str, answer: impl Fn(bool) + 'static) {
+    let dialog = adw::AlertDialog::new(
+        Some("NVIDIA RTX SDKs License"),
+        Some(
+            "DLSS is NVIDIA's, under NVIDIA's license, not Ginrose's. \
+             Only an adult can accept it; if you are under the age of majority where \
+             you live, a parent or guardian must accept it for you.",
+        ),
+    );
+    let view = gtk::TextView::new();
+    view.set_editable(false);
+    view.set_cursor_visible(false);
+    view.set_wrap_mode(gtk::WrapMode::WordChar);
+    view.buffer().set_text(text);
+    let scrolled = gtk::ScrolledWindow::builder()
+        .child(&view)
+        .min_content_height(320)
+        .min_content_width(520)
+        .build();
+    dialog.set_extra_child(Some(&scrolled));
+    dialog.add_responses(&[("cancel", "Cancel"), ("accept", "Accept and Download")]);
+    dialog.set_response_appearance("accept", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(None, move |_, response| answer(response == "accept"));
+    dialog.present(near.root().as_ref());
+}
+
+/// Download the library with the progress shown; `done` gets whether it
+/// worked.
+fn download(
+    switch: &adw::SwitchRow,
+    bar: &gtk::ProgressBar,
+    line: &gtk::Label,
+    done: impl FnOnce(bool) + 'static,
+) {
+    bar.set_visible(true);
+    let (tx, rx) = std::sync::mpsc::channel::<(String, Option<f64>)>();
+    let (shown_bar, shown_line) = (bar.clone(), line.clone());
+    glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+        loop {
+            match rx.try_recv() {
+                Ok((text, fraction)) => {
+                    shown_line.set_text(&text);
+                    if let Some(fraction) = fraction {
+                        shown_bar.set_fraction(fraction);
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+                Err(_) => return glib::ControlFlow::Break,
+            }
+        }
+    });
+    let (switch, bar, line) = (switch.clone(), bar.clone(), line.clone());
+    on_thread(
+        move || dlss::install(&|text, fraction| drop(tx.send((text.to_string(), fraction)))),
+        move |result| {
+            switch.set_sensitive(true);
+            bar.set_visible(false);
+            match result {
+                Ok(_) => {
+                    line.set_text("");
+                    done(true);
+                }
+                Err(e) => {
+                    line.set_text(&e);
+                    done(false);
+                }
+            }
+        },
+    );
 }
 
 #[cfg(test)]

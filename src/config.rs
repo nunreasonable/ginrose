@@ -81,6 +81,19 @@ pub struct Config {
     pub region_position: String,
     /// Show the performance panel over the game (`hud`).
     pub perf_hud: bool,
+    /// Turn on NVIDIA Smooth Motion, the driver's own frame generation
+    /// (`smooth_motion`).
+    pub smooth_motion: bool,
+    /// Use NVIDIA DLSS Frame Generation, once its library is downloaded
+    /// (`dlss`).
+    pub dlss_frame_generation: bool,
+    /// Clean up the scene with NVIDIA DLSS (`dlss`).
+    pub dlss_picture: bool,
+    /// How the scene is drawn for that, by `dlss::Mode::id`.
+    pub dlss_mode: String,
+    /// Frames shown for each one Roblox draws with it: 2, 3 or 4
+    /// (`dlss::FRAMES`).
+    pub dlss_frames: u32,
     /// Where: one of `hud::POSITIONS`.
     pub perf_hud_position: String,
     /// The first-run setup has been through to the end.
@@ -135,6 +148,11 @@ impl Config {
             region_badge: false,
             region_position: crate::region::DEFAULT_POSITION.to_string(),
             perf_hud: false,
+            smooth_motion: false,
+            dlss_frame_generation: false,
+            dlss_picture: false,
+            dlss_mode: "native".into(),
+            dlss_frames: 2,
             perf_hud_position: crate::hud::DEFAULT_POSITION.to_string(),
             setup_done: false,
             overlay_enabled: false,

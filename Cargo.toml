@@ -17,6 +17,7 @@ regex = "1"
 cms = "0.2"
 x509-cert = "0.2"
 der = "0.7"
+sha1 = "0.10"
 sha2 = "0.10"
 plist = "1"
 rsa = { version = "0.9", default-features = false, features = ["std", "sha2"] }
