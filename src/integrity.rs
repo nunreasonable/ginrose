@@ -52,12 +52,6 @@ const DEVELOPER_ID_CA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.
 const DEVELOPER_ID_APP: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113635.100.6.1.13");
 
-/// The architecture of the code Rosemary runs here, the one checked: Roblox's
-/// client for this CPU (see roblox::CPU_DIR) holds that one alone.
-#[cfg(target_arch = "aarch64")]
-const CPU_HOST: (u32, &str) = (0x0100_000c, "arm64");
-#[cfg(not(target_arch = "aarch64"))]
-const CPU_HOST: (u32, &str) = (0x0100_0007, "x86_64");
 const LC_CODE_SIGNATURE: u32 = 0x1d;
 const SUPERBLOB: u32 = 0xfade_0cc0;
 const CODE_DIRECTORY: u32 = 0xfade_0c02;
@@ -198,8 +192,10 @@ struct Code {
 fn code(bytes: &[u8]) -> Check<Code> {
     let mut cdhashes = Vec::new();
     let mut run = None;
+    // The code Rosemary runs here is the one checked.
+    let host = crate::roblox::client_cpu();
     for (cpu, slice) in slices(bytes)? {
-        if cpu == CPU_HOST.0 {
+        if cpu == host.0 {
             let signed = signed_code(slice)?;
             cdhashes.push(signed.cdhash());
             run = Some(signed);
@@ -209,7 +205,7 @@ fn code(bytes: &[u8]) -> Check<Code> {
             cdhashes.push(sha256(directory)[..20].try_into().unwrap());
         }
     }
-    let signed = run.ok_or(format!("no {} code in it", CPU_HOST.1))?;
+    let signed = run.ok_or(format!("no {} code in it", host.1))?;
     let cms = signed.blobs.get(&SLOT_SIGNATURE).ok_or("not signed")?;
     signed_by_roblox(&signed.directory, cms.get(8..).ok_or("bad signature")?)?;
     Ok(Code { signed, cdhashes })
