@@ -389,6 +389,7 @@ pub fn spawn(config: &Config, prepared: &Prepared, uri: Option<&str>) -> Result<
         // sees that it was replaced and leaves this one alone.
         let _ = std::fs::write(launch_marker(), &token);
         stop_running();
+        roblox::forget_enrolled_channel();
         command.arg(&prepared.app);
         if let Some(uri) = uri.filter(|u| !u.is_empty()) {
             command.arg("-protocolString").arg(uri);

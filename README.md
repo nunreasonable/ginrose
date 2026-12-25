@@ -233,11 +233,13 @@ ginrose status          a diagnostic: the system, GPUs, Rosemary, Roblox and set
 ginrose overlay check   check the asset overlay's files
 ```
 
-An account Roblox has put on a deployment channel other than LIVE is
-force-updated to that channel's build, which a LIVE install can't do inside
-Rosemary. Write the channel's name, as Roblox's logs show it, to
-`~/.config/ginrose/channel` (or set `GINROSE_CHANNEL`), then run
-`ginrose update`. Remove it once the account is back on LIVE.
+Roblox puts some accounts on a deployment channel other than LIVE and
+force-updates them to that channel's build, which can't be done inside
+Rosemary. Ginrose clears that channel before each launch, so Roblox starts
+with the LIVE build. To follow the channel instead, write its name, as
+Roblox's logs show it, to `~/.config/ginrose/channel` (or set
+`GINROSE_CHANNEL`), then run `ginrose update`. Roblox refuses this for
+private channels. Remove the file once the account is back on LIVE.
 
 ## More frames per second
 

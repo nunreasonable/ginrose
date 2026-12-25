@@ -68,6 +68,25 @@ pub fn deploy_channel() -> Option<String> {
     (!name.is_empty() && !name.eq_ignore_ascii_case("live")).then(|| name.to_string())
 }
 
+/// Where the player keeps the channel Roblox put the account on, in the guest
+/// user's `~/Library`.
+const ENROLLED_CHANNEL: &str = "Preferences/com.roblox.RobloxPlayerChannel.plist";
+
+/// Forget the channel Roblox put the account on, unless Ginrose follows one.
+/// Roblox saves it while it runs. At its next start it would find that
+/// Ginrose's LIVE build is not that channel's, and close for its own installer,
+/// which can't update it here. Ginrose can't get that build by itself either:
+/// Roblox tells a private channel's version only to the account.
+pub fn forget_enrolled_channel() {
+    forget_channel_in(&paths::guest_library(), deploy_channel().as_deref());
+}
+
+fn forget_channel_in(library: &Path, followed: Option<&str>) {
+    if followed.is_none() {
+        let _ = std::fs::remove_file(library.join(ENROLLED_CHANNEL));
+    }
+}
+
 /// Roblox's version service for a flavor, then its fallback.
 pub fn version_urls_for(flavor: Flavor) -> [String; 2] {
     version_urls_on(flavor, deploy_channel().as_deref())
@@ -569,6 +588,26 @@ mod tests {
         assert!(has_code_for(&fat, CPU_X86_64.0));
         assert!(!has_code_for(&dir.join("missing"), CPU_X86_64.0));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_enrolled_channel_is_forgotten_unless_ginrose_follows_one() {
+        let library =
+            std::env::temp_dir().join(format!("ginrose-enrolled-channel-{}", std::process::id()));
+        let channel = library.join(ENROLLED_CHANNEL);
+        let settings = library.join("Preferences/com.roblox.RobloxPlayer.plist");
+        std::fs::create_dir_all(library.join("Preferences")).unwrap();
+        std::fs::write(&channel, "zdmct-physics3-control").unwrap();
+        std::fs::write(&settings, "kept").unwrap();
+
+        forget_channel_in(&library, Some("zdmct-physics3-control"));
+        assert!(channel.is_file());
+        forget_channel_in(&library, None);
+        assert!(!channel.exists());
+        assert!(settings.is_file());
+        // A first run has none.
+        forget_channel_in(&library, None);
+        std::fs::remove_dir_all(&library).unwrap();
     }
 
     #[test]
