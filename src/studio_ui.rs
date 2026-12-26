@@ -28,6 +28,7 @@ pub fn main_window(app: &adw::Application) {
     let config: Shared = Rc::new(RefCell::new(Config::load()));
     let toasts = adw::ToastOverlay::new();
     let stack = adw::ViewStack::new();
+    let (system_page, controllers) = crate::ui::system::page(&config, &toasts, app);
     let tabs: [(gtk::Widget, &str, &str, &str); 4] = [
         (
             studio_page(&config, &toasts, app),
@@ -47,12 +48,7 @@ pub fn main_window(app: &adw::Application) {
             "Advanced",
             "applications-engineering-symbolic",
         ),
-        (
-            crate::ui::system::page(&config, &toasts, app),
-            "system",
-            "System",
-            "emblem-system-symbolic",
-        ),
+        (system_page, "system", "System", "emblem-system-symbolic"),
     ];
     for (page, name, title, icon) in &tabs {
         stack.add_titled_with_icon(page, Some(name), title, icon);
@@ -77,6 +73,7 @@ pub fn main_window(app: &adw::Application) {
         .build();
     window.set_widget_name(MAIN);
     window.add_css_class(crate::ui::theme::MAIN);
+    crate::ui::controller::follow(&window, &controllers, |_| {});
     window.present();
 }
 

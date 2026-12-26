@@ -45,7 +45,12 @@ fn show(button: &gtk::Button, state: State) {
     }
 }
 
-pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application) -> gtk::Widget {
+/// The tab, and what starts Roblox as its button does, unless one runs.
+pub fn page(
+    config: &Shared,
+    toasts: &adw::ToastOverlay,
+    app: &adw::Application,
+) -> (gtk::Widget, impl Fn() + use<>) {
     let status = adw::StatusPage::builder()
         .title(crate::flavor::current().name())
         .build();
@@ -108,6 +113,14 @@ pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application)
         });
     }
 
+    let play = {
+        let (button, state) = (button.clone(), state.clone());
+        move || {
+            if state.get() == State::Idle && launch::running_builds().is_empty() {
+                button.emit_clicked();
+            }
+        }
+    };
     let config = config.clone();
     let toasts = toasts.clone();
     let app = app.clone();
@@ -191,5 +204,5 @@ pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application)
             },
         );
     });
-    super::theme::with_background(&status)
+    (super::theme::with_background(&status), play)
 }

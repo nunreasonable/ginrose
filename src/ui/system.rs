@@ -430,7 +430,8 @@ fn verified() -> Result<String, String> {
     }
 }
 
-fn input_group(config: &Shared) -> adw::PreferencesGroup {
+/// The group, and its row for the controllers, which the window fills in.
+fn input_group(config: &Shared) -> (adw::PreferencesGroup, adw::ActionRow) {
     let group = group("Input and window", "");
     let studio = flavor::is_studio();
     let shared = config.clone();
@@ -459,7 +460,9 @@ fn input_group(config: &Shared) -> adw::PreferencesGroup {
     for index in (first..4).chain([7, 8]) {
         group.add(&rosemary_switch(config, index));
     }
-    group
+    let controllers = adw::ActionRow::builder().title("Controllers").build();
+    group.add(&controllers);
+    (group, controllers)
 }
 
 /// "System default", then each microphone SDL lists. A saved one that is not
@@ -646,11 +649,17 @@ fn show_last_step(button: &gtk::Button, app: &adw::Application, command: &str) {
     dialog.present(button.root().as_ref());
 }
 
-pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application) -> gtk::Widget {
+/// The tab, and its row for the controllers.
+pub fn page(
+    config: &Shared,
+    toasts: &adw::ToastOverlay,
+    app: &adw::Application,
+) -> (gtk::Widget, adw::ActionRow) {
     let page = adw::PreferencesPage::new();
+    let (input, controllers) = input_group(config);
     page.add(&rosemary_group(config));
     page.add(&roblox_group(config));
-    page.add(&input_group(config));
+    page.add(&input);
     if !paths::in_flatpak() {
         page.add(&machine_group(config));
     }
@@ -661,7 +670,7 @@ pub fn page(config: &Shared, toasts: &adw::ToastOverlay, app: &adw::Application)
     if flavor::is_studio() {
         page.add(&folders_group());
     }
-    page.upcast()
+    (page.upcast(), controllers)
 }
 
 /// Where Studio keeps its things, to copy a path.

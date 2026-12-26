@@ -8,65 +8,44 @@
 //! PipeWire routes it through the filter that reads from it. Ginrose asks the
 //! same SDL for the names, so they match what Rosemary sees.
 
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void};
 use std::process::Command;
 
-const SDL: &CStr = c"libSDL3.so.0";
+use crate::sdl;
+
 const INIT_AUDIO: u32 = 0x10;
-/// Without it SDL's event subsystem, which audio starts, takes over SIGINT and
-/// SIGTERM in Ginrose's own process.
-const NO_SIGNAL_HANDLERS: &CStr = c"SDL_NO_SIGNAL_HANDLERS";
 
 /// The names of the microphones SDL can open, in its order; empty when SDL or
 /// its audio is not there.
 pub fn list() -> Vec<String> {
-    // SAFETY: a NUL-terminated name; the library stays loaded, as SDL expects.
-    let sdl = unsafe { libc::dlopen(SDL.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
-    if sdl.is_null() {
-        return Vec::new();
-    }
-    let symbol = |name: &CStr| {
-        // SAFETY: a loaded library and a NUL-terminated name.
-        let address = unsafe { libc::dlsym(sdl, name.as_ptr()) };
-        (!address.is_null()).then_some(address)
-    };
-    let (Some(set_hint), Some(init), Some(quit), Some(devices), Some(name_of), Some(free)) = (
-        symbol(c"SDL_SetHint"),
-        symbol(c"SDL_InitSubSystem"),
-        symbol(c"SDL_QuitSubSystem"),
-        symbol(c"SDL_GetAudioRecordingDevices"),
-        symbol(c"SDL_GetAudioDeviceName"),
-        symbol(c"SDL_free"),
-    ) else {
-        return Vec::new();
-    };
-    // SAFETY: the signatures of SDL 3's own declarations.
+    names().unwrap_or_default()
+}
+
+fn names() -> Option<Vec<String>> {
+    let sdl = sdl::load()?;
+    // SAFETY: the signatures of SDL 3's own declarations, and SDL's array of
+    // `count` ids, freed once.
     unsafe {
-        let set_hint: extern "C" fn(*const c_char, *const c_char) -> bool =
-            std::mem::transmute(set_hint);
-        let init: extern "C" fn(u32) -> bool = std::mem::transmute(init);
-        let quit: extern "C" fn(u32) = std::mem::transmute(quit);
-        let devices: extern "C" fn(*mut c_int) -> *mut u32 = std::mem::transmute(devices);
-        let name_of: extern "C" fn(u32) -> *const c_char = std::mem::transmute(name_of);
-        let free: extern "C" fn(*mut c_void) = std::mem::transmute(free);
-        set_hint(NO_SIGNAL_HANDLERS.as_ptr(), c"1".as_ptr());
+        let init: extern "C" fn(u32) -> bool = sdl.function(c"SDL_InitSubSystem")?;
+        let quit: extern "C" fn(u32) = sdl.function(c"SDL_QuitSubSystem")?;
+        let devices: extern "C" fn(*mut c_int) -> *mut u32 =
+            sdl.function(c"SDL_GetAudioRecordingDevices")?;
+        let name_of: extern "C" fn(u32) -> *const c_char =
+            sdl.function(c"SDL_GetAudioDeviceName")?;
+        let free: extern "C" fn(*mut c_void) = sdl.function(c"SDL_free")?;
         if !init(INIT_AUDIO) {
-            return Vec::new();
+            return None;
         }
         let mut count: c_int = 0;
         let ids = devices(&mut count);
         let mut names = Vec::new();
         if !ids.is_null() {
-            for &id in std::slice::from_raw_parts(ids, count.max(0) as usize) {
-                let name = name_of(id);
-                if !name.is_null() {
-                    names.push(CStr::from_ptr(name).to_string_lossy().into_owned());
-                }
-            }
+            let ids_of = std::slice::from_raw_parts(ids, count.max(0) as usize);
+            names.extend(ids_of.iter().filter_map(|&id| sdl::text(name_of(id))));
             free(ids.cast());
         }
         quit(INIT_AUDIO);
-        names
+        Some(names)
     }
 }
 

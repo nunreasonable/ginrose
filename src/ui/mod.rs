@@ -10,6 +10,7 @@ use gtk::{gio, glib};
 use crate::config::Config;
 use crate::{butter, desktop, flavor, launch, presence, studio};
 
+pub mod controller;
 mod game;
 pub mod graphics;
 pub mod integrations;
@@ -282,13 +283,10 @@ pub fn main_window(app: &adw::Application) {
     let config: Shared = Rc::new(RefCell::new(Config::load()));
     let toasts = adw::ToastOverlay::new();
     let stack = adw::ViewStack::new();
+    let (play_page, play) = play::page(&config, &toasts, app);
+    let (system_page, controllers) = system::page(&config, &toasts, app);
     let tabs: [(gtk::Widget, &str, &str, &str); 5] = [
-        (
-            play::page(&config, &toasts, app),
-            "play",
-            "Play",
-            "media-playback-start-symbolic",
-        ),
+        (play_page, "play", "Play", "media-playback-start-symbolic"),
         (
             graphics::page(&config),
             "graphics",
@@ -307,12 +305,7 @@ pub fn main_window(app: &adw::Application) {
             "Integrations",
             "network-workgroup-symbolic",
         ),
-        (
-            system::page(&config, &toasts, app),
-            "system",
-            "System",
-            "emblem-system-symbolic",
-        ),
+        (system_page, "system", "System", "emblem-system-symbolic"),
     ];
     for (page, name, title, icon) in &tabs {
         stack.add_titled_with_icon(page, Some(name), title, icon);
@@ -343,6 +336,14 @@ pub fn main_window(app: &adw::Application) {
         .content(&view)
         .build();
     window.add_css_class(theme::MAIN);
+    {
+        let of = window.downgrade();
+        controller::follow(&window, &controllers, move |action| {
+            if let Some(window) = of.upgrade() {
+                controller::act(window.upcast_ref(), &stack, &play, action);
+            }
+        });
+    }
     window.present();
 }
 

@@ -49,6 +49,9 @@ cosmetic files put in after Ginrose has checked and rewritten them.
 - **Server location**, off by default: where the server you join is, shown
   for a few seconds over the game. Ginrose asks ipinfo.io about the server's
   address (needs ginrose-rosemary, below).
+- **Game controllers**: use the launcher with one (D-pad or left stick to
+  move, A to press, B to go back, the shoulder buttons to change tabs, Start
+  to play), and see which ones are connected in System.
 - **GPU choice** on machines with more than one. Ginrose names the card to
   ginrose-rosemary and limits Vulkan to that card's driver, so the choice
   also holds with the official Rosemary when the cards are from different

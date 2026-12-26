@@ -4,6 +4,7 @@
 
 use crate::config::{Config, SWITCHES};
 use crate::flavor::{self, Flavor};
+use crate::gamepad::{self, Gamepads};
 use crate::{desktop, gpu, launch, machine, paths, presence, roblox, rosemary};
 
 /// The release this is, as its tag names it.
@@ -43,6 +44,11 @@ fn system(lines: &mut Vec<String>) {
     if paths::in_flatpak() {
         lines.push("flatpak:  yes".into());
     }
+    let names = Gamepads::new().map(|gamepads| gamepads.names());
+    lines.push(format!(
+        "gamepads: {}",
+        gamepad::describe(&names.unwrap_or_default(), &gamepad::unreadable())
+    ));
 }
 
 fn gpus(config: &Config, lines: &mut Vec<String>) {
