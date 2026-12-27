@@ -7,7 +7,7 @@
 %global debug_package %{nil}
 
 Name:           ginrose
-Version:        26.1.5.1
+Version:        26.1.6.0
 Release:        1%{?dist}
 Summary:        Roblox launcher for Linux, built around Rosemary
 # Ginrose is GPL-3.0-or-later; the rest are the statically linked crates'.
@@ -101,6 +101,13 @@ rm -r %{buildroot}%{_datadir}/licenses
 %{_datadir}/metainfo/me.daeese.apps.ginrose.studio.metainfo.xml
 
 %changelog
+* Sun Dec 27 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.6.0-1
+- An update button for the launcher, for installs that no package owns
+- Game controllers: the launcher works with one, and Roblox vibrates it
+- With DLSS, draw glass, decals and chat bubbles behind what is in front
+- Clear the test channel Roblox put the account on before each launch
+- Do not stop recompiling Roblox when it closes, on ARM
+
 * Tue Dec 22 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.5.1-1
 - Fix the crash in games that show ads
 - With DLSS, draw outlines around characters where the characters are
