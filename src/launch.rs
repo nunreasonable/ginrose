@@ -15,40 +15,56 @@ use crate::{
     flags, flavor, integrity, machine, overlay, paths, roblox, rosemary, settings, studio,
 };
 
+/// The build a Rosemary process with these arguments runs, when Ginrose
+/// installed it, and whether the process only compiles it. Roblox starts its
+/// helpers by their guest path, which reaches the host's files under
+/// `/Volumes/Host`.
+fn build_in(args: &[String], versions: &str) -> Option<(String, bool)> {
+    let guest = format!("/Volumes/Host{versions}");
+    let build = args.iter().find_map(|a| {
+        let rest = a
+            .strip_prefix(&guest)
+            .or_else(|| a.strip_prefix(versions))?
+            .trim_start_matches('/');
+        Some(rest.split('/').next()?.to_string())
+    })?;
+    Some((build, args.get(1).is_some_and(|a| a == "aot")))
+}
+
 /// Process ids of the Rosemary processes running a build Ginrose installed,
-/// with the build each runs. Roblox starts its helpers by their guest path,
-/// which reaches the host's files under `/Volumes/Host`.
-fn ours() -> Vec<(i32, String)> {
-    let host = paths::versions_dir().to_string_lossy().into_owned();
-    let guest = format!("/Volumes/Host{host}");
+/// with the build each runs. With `compiling`, also of the `rosemary aot` that
+/// a run starts where Roblox is recompiled, as on ARM: it saves most of the
+/// code it compiled for later runs only at its end, minutes later, so closing
+/// Roblox must leave it alone.
+fn ours(compiling: bool) -> Vec<(i32, String)> {
+    let versions = paths::versions_dir().to_string_lossy().into_owned();
     crate::process::all()
         .into_iter()
         .filter_map(|p| {
-            let build = p.args.iter().find_map(|a| {
-                let rest = a
-                    .strip_prefix(&guest)
-                    .or_else(|| a.strip_prefix(&host))?
-                    .trim_start_matches('/');
-                Some(rest.split('/').next()?.to_string())
-            })?;
-            Some((p.pid, build))
+            let (build, compiles) = build_in(&p.args, &versions)?;
+            (compiling || !compiles).then_some((p.pid, build))
         })
         .filter(|(pid, _)| *pid as u32 != std::process::id())
         .collect()
 }
 
 pub fn running_builds() -> BTreeSet<String> {
-    ours().into_iter().map(|(_, build)| build).collect()
+    ours(false).into_iter().map(|(_, build)| build).collect()
 }
 
 /// Ask a running Roblox to quit, then make it.
 pub fn stop_running() {
-    stop_while(&|| true);
+    stop_while(false, &|| true);
 }
 
-/// As [`stop_running`], but each signal is sent only while `go_on` holds.
-fn stop_while(go_on: &dyn Fn() -> bool) {
-    let pids: Vec<i32> = ours().into_iter().map(|(pid, _)| pid).collect();
+/// As [`stop_running`], and stop compiling it too: its files are about to go.
+pub fn stop_all() {
+    stop_while(true, &|| true);
+}
+
+/// Stop [`ours`], but send each signal only while `go_on` holds.
+fn stop_while(compiling: bool, go_on: &dyn Fn() -> bool) {
+    let pids: Vec<i32> = ours(compiling).into_iter().map(|(pid, _)| pid).collect();
     if pids.is_empty() || !go_on() {
         return;
     }
@@ -56,7 +72,7 @@ fn stop_while(go_on: &dyn Fn() -> bool) {
         unsafe_kill(*pid, 15);
     }
     for _ in 0..50 {
-        if ours().is_empty() {
+        if ours(compiling).is_empty() {
             return;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -64,7 +80,7 @@ fn stop_while(go_on: &dyn Fn() -> bool) {
     if !go_on() {
         return;
     }
-    for (pid, _) in ours() {
+    for (pid, _) in ours(compiling) {
         unsafe_kill(pid, 9);
     }
 }
@@ -83,7 +99,7 @@ fn is_newest_launch(token: &str) -> bool {
 /// closed. The menu bar helper stays on, as it does on a Mac, but here there is
 /// no menu bar to quit it from. Nothing is stopped once a newer launch began.
 pub fn end_helpers(launched: &str) {
-    stop_while(&|| is_newest_launch(launched));
+    stop_while(false, &|| is_newest_launch(launched));
 }
 
 /// Close Roblox, download it again and put the prefix's system files back.
@@ -94,7 +110,7 @@ pub fn repair(progress: roblox::Progress) -> Result<roblox::Build, String> {
     if let Some(rosemary) = &rosemary {
         rosemary::starts(rosemary)?;
     }
-    stop_running();
+    stop_all();
     let build = roblox::reinstall(progress)?;
     if let Some(rosemary) = rosemary
         && paths::prefix().join("root").is_dir()
@@ -159,7 +175,7 @@ pub fn prepare(
         .map_err(|e| format!("could not write the FastFlags: {e}"))?;
     progress("Checking Roblox", None);
     integrity::client(&build.app()).map_err(|e| integrity::explain(&e))?;
-    integrity::prefix(&rosemary, ours().is_empty()).map_err(|e| integrity::explain(&e))?;
+    integrity::prefix(&rosemary, ours(false).is_empty()).map_err(|e| integrity::explain(&e))?;
     let mut warnings = warnings;
     let app = if config.overlay_enabled {
         progress("Checking the asset overlay", None);
@@ -457,6 +473,30 @@ mod tests {
             .chain(command.get_args())
             .map(|word| word.to_string_lossy().into_owned())
             .collect()
+    }
+
+    #[test]
+    fn compiling_roblox_is_told_from_running_it() {
+        let found = |line: &str| {
+            let args: Vec<String> = line.split(' ').map(str::to_string).collect();
+            build_in(&args, "/home/a/ginrose/versions")
+        };
+        let app = "/home/a/ginrose/versions/version-1/Roblox.app";
+        let player = format!("{app}/Contents/MacOS/RobloxPlayer");
+        let build = |compiles| Some(("version-1".to_string(), compiles));
+        assert_eq!(found(&format!("rosemary run {app}")), build(false));
+        assert_eq!(
+            found(&format!("rosemary /Volumes/Host{player}Helper --x")),
+            build(false)
+        );
+        // What Rosemary's `aot::spawn` runs.
+        assert_eq!(
+            found(&format!(
+                "/app/bin/rosemary aot --detach --refresh --deadline 600 {player}"
+            )),
+            build(true)
+        );
+        assert_eq!(found("rosemary aot /opt/Other.app"), None);
     }
 
     #[test]

@@ -23,7 +23,7 @@ fn folders() -> Vec<PathBuf> {
 /// Remove everything, then say what is left to do: a command that removes
 /// the program, when a package installed it.
 pub fn run() -> Result<Option<String>, String> {
-    launch::stop_running();
+    launch::stop_all();
     desktop::uninstall();
     let _ = desktop::release_links();
     let command = flavor::current().command();
