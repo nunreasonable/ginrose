@@ -16,6 +16,7 @@ const USAGE: &str = "usage: ginrose [command]
                           add menu entries; --default also opens Roblox links with Ginrose
   uninstall-desktop       remove the menu entries
   status                  a diagnostic: the system, GPUs, Rosemary, Roblox and settings
+  --version               print Ginrose's version
   overlay check           check the files in asset_overlay and say which Roblox would get";
 
 const STUDIO_USAGE: &str = "usage: ginrose-studio [command]
@@ -31,7 +32,8 @@ const STUDIO_USAGE: &str = "usage: ginrose-studio [command]
   install-desktop [--default]
                           add menu entries; --default also opens Studio links with Ginrose Studio
   uninstall-desktop       remove the menu entries
-  status                  a diagnostic: the system, GPUs, Rosemary, Studio and settings";
+  status                  a diagnostic: the system, GPUs, Rosemary, Studio and settings
+  --version               print Ginrose Studio's version";
 
 fn usage() -> String {
     match flavor::current() {
@@ -190,6 +192,13 @@ fn cli_status() -> ExitCode {
 }
 
 pub fn main() -> ExitCode {
+    paths::program();
+    let code = run();
+    crate::update::restart_if_asked();
+    code
+}
+
+fn run() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let studio = flavor::is_studio();
     match args.first().map(String::as_str) {
@@ -250,6 +259,10 @@ pub fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("status") => cli_status(),
+        Some("--version") => {
+            println!("{} {}", flavor::current().name(), crate::update::version());
+            ExitCode::SUCCESS
+        }
         Some("overlay") if !studio && args.get(1).map(String::as_str) == Some("check") => {
             cli_overlay()
         }

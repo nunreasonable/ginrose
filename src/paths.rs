@@ -129,6 +129,15 @@ pub fn home_dir() -> PathBuf {
     home()
 }
 
+/// This program's own file. It is looked up once, at the start: after an
+/// update replaces the file, the system names the old one as deleted.
+pub fn program() -> &'static std::path::Path {
+    static PROGRAM: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    PROGRAM.get_or_init(|| {
+        std::env::current_exe().unwrap_or_else(|_| flavor::current().command().into())
+    })
+}
+
 /// Inside the Flatpak, where Rosemary comes with Ginrose and the menu entries
 /// are the package's.
 pub fn in_flatpak() -> bool {

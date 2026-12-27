@@ -254,7 +254,7 @@ impl Release {
 }
 
 /// Whether version `a` is newer than `b`, number by number.
-fn newer(a: &str, b: &str) -> bool {
+pub fn newer(a: &str, b: &str) -> bool {
     let numbers = |v: &str| {
         v.split('.')
             .map(|n| n.parse::<u32>().unwrap_or(0))
@@ -316,7 +316,7 @@ fn releases_in(answer: &Value, source: Source) -> Vec<(Release, &Value)> {
 }
 
 /// What GitHub's API answers at `url`.
-fn github_json(url: &str) -> Result<Value, String> {
+pub fn github_json(url: &str) -> Result<Value, String> {
     roblox::download_agent()
         .get(url)
         .header("Accept", "application/vnd.github+json")
@@ -355,7 +355,7 @@ pub fn update(config: &Config) -> Option<(Source, Release)> {
 }
 
 /// The first asset of `release` whose name `wanted` accepts.
-fn asset_url(release: &Value, wanted: impl Fn(&str) -> bool) -> Option<String> {
+pub fn asset_url(release: &Value, wanted: impl Fn(&str) -> bool) -> Option<String> {
     release["assets"]
         .as_array()?
         .iter()
@@ -365,11 +365,74 @@ fn asset_url(release: &Value, wanted: impl Fn(&str) -> bool) -> Option<String> {
 }
 
 /// The hash `SHA256SUMS` gives to the file `name`.
-fn sums_hash(sums: &str, name: &str) -> Option<String> {
+pub fn sums_hash(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|line| {
         let (hash, file) = line.split_once(char::is_whitespace)?;
         (file.trim().trim_start_matches('*') == name).then(|| hash.to_ascii_lowercase())
     })
+}
+
+/// The text file at `url`, for a release's `SHA256SUMS`.
+pub fn text_at(url: &str) -> Result<String, String> {
+    roblox::download_agent()
+        .get(url)
+        .call()
+        .map_err(|e| format!("could not download SHA256SUMS: {e}"))?
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())
+}
+
+/// Download `url`, named `what` in text, to `file` and return its SHA-256.
+/// The file is gone again when it is not whole or not the `expected` one.
+pub fn fetch(
+    url: &str,
+    file: &Path,
+    what: &str,
+    expected: Option<&str>,
+    progress: roblox::Progress,
+) -> Result<String, String> {
+    let mut response = roblox::download_agent()
+        .get(url)
+        .call()
+        .map_err(|e| format!("could not download {what}: {e}"))?;
+    let total = response
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    let mut reader = response.body_mut().with_config().limit(u64::MAX).reader();
+    let mut out = std::fs::File::create(file).map_err(|e| e.to_string())?;
+    let mut buffer = vec![0u8; 1 << 16];
+    let mut done = 0u64;
+    let mut hasher = Sha256::new();
+    loop {
+        let n = reader.read(&mut buffer).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
+        hasher.update(&buffer[..n]);
+        done += n as u64;
+        progress(
+            &format!("Downloading {what} ({} MB)", done >> 20),
+            total.map(|t| done as f64 / t as f64),
+        );
+    }
+    if total.is_some_and(|t| t != done) {
+        let _ = std::fs::remove_file(file);
+        return Err(format!("the {what} download stopped early"));
+    }
+    let actual = hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    if expected.is_some_and(|hash| hash != actual) {
+        let _ = std::fs::remove_file(file);
+        return Err(format!("the {what} download does not match its SHA256SUMS"));
+    }
+    Ok(actual)
 }
 
 /// Whether the dev build in the folder is the one the release has now.
@@ -394,7 +457,6 @@ pub fn download(
         Source::Dev => (RELEASES, ginrose_name.clone(), "Nikkhea"),
         Source::Arthemis => (RELEASES, ginrose_name.clone(), "Arthemis"),
     };
-    let agent = roblox::download_agent();
     progress(&format!("Looking up {what}"), None);
     let answer = github_json(api)?;
     let release = match source {
@@ -434,13 +496,7 @@ pub fn download(
     if source != Source::Official {
         let sums_url = asset_url(release, |name| name == "SHA256SUMS")
             .ok_or(format!("{what} {tag} has no SHA256SUMS"))?;
-        let sums = agent
-            .get(&sums_url)
-            .call()
-            .map_err(|e| format!("could not download SHA256SUMS: {e}"))?
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| e.to_string())?;
+        let sums = text_at(&sums_url)?;
         let hash = sums_hash(&sums, &ginrose_name)
             .ok_or_else(|| format!("SHA256SUMS has no line for {ginrose_name}"))?;
         let kept = std::fs::read_to_string(hash_file()).ok();
@@ -455,46 +511,13 @@ pub fn download(
     }
     std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
     let partial = target.with_extension("part");
-    let mut response = agent
-        .get(&url)
-        .call()
-        .map_err(|e| format!("could not download {what}: {e}"))?;
-    let total = response
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse::<u64>().ok());
-    let mut reader = response.body_mut().with_config().limit(u64::MAX).reader();
-    let mut file = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
-    let mut buffer = vec![0u8; 1 << 16];
-    let mut done = 0u64;
-    let mut hasher = Sha256::new();
-    loop {
-        let n = reader.read(&mut buffer).map_err(|e| e.to_string())?;
-        if n == 0 {
-            break;
-        }
-        file.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
-        hasher.update(&buffer[..n]);
-        done += n as u64;
-        progress(
-            &format!("Downloading {what} {tag} ({} MB)", done >> 20),
-            total.map(|t| done as f64 / t as f64),
-        );
-    }
-    if total.is_some_and(|t| t != done) {
-        let _ = std::fs::remove_file(&partial);
-        return Err(format!("the {what} download stopped early"));
-    }
-    let actual = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
-    if expected.as_ref().is_some_and(|hash| *hash != actual) {
-        let _ = std::fs::remove_file(&partial);
-        return Err(format!("the {what} download does not match its SHA256SUMS"));
-    }
+    let actual = fetch(
+        &url,
+        &partial,
+        &format!("{what} {tag}"),
+        expected.as_deref(),
+        progress,
+    )?;
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o755))
         .map_err(|e| e.to_string())?;

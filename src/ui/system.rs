@@ -12,6 +12,7 @@ use super::{
 use crate::config::Config;
 use crate::rosemary::{self, Source};
 use crate::setup::in_background;
+use crate::update::{self, Update};
 use crate::{flavor, integrity, launch, paths, roblox};
 
 /// Where Rosemary comes from, as the source row lists it on this system. The
@@ -153,6 +154,150 @@ pub fn offer_update(config: &Shared, toasts: &adw::ToastOverlay) {
             toasts.add_toast(toast);
         },
     );
+}
+
+/// This launcher's own version, and the button that updates it: it looks for
+/// a release, then installs what it found, then restarts. The first look is
+/// at the start, and a toast tells of what it finds.
+fn launcher_group(toasts: &adw::ToastOverlay, app: &adw::Application) -> adw::PreferencesGroup {
+    #[derive(Clone)]
+    enum Next {
+        Check,
+        Install(Update),
+        Restart,
+    }
+    let name = flavor::current().name();
+    let group = group(name, "");
+    let (row, button) = button_row("Version", update::version(), "Check for updates");
+    let (area, bar, line) = progress_area();
+    group.add(&row);
+    group.add(&area);
+    let next = Rc::new(std::cell::RefCell::new(Next::Check));
+    let set = {
+        let (next, button) = (next.clone(), button.clone());
+        Rc::new(move |step: Next| {
+            button.set_sensitive(true);
+            button.set_label(match &step {
+                Next::Check => "Check for updates",
+                Next::Install(update) if update.replaces => "Update",
+                Next::Install(_) => "Open release",
+                Next::Restart => "Restart",
+            });
+            *next.borrow_mut() = step;
+        })
+    };
+    // A toast's button clicks the row's, so it goes once that is clicked.
+    let shown = Rc::new(std::cell::RefCell::new(None::<adw::Toast>));
+    let tell = {
+        let (toasts, button, shown) = (toasts.clone(), button.clone(), shown.clone());
+        move |title: String| {
+            let toast = adw::Toast::builder()
+                .title(title)
+                .button_label(button.label().unwrap_or_default())
+                .priority(adw::ToastPriority::High)
+                .timeout(0)
+                .build();
+            let button = button.clone();
+            toast.connect_button_clicked(move |_| button.emit_clicked());
+            *shown.borrow_mut() = Some(toast.clone());
+            toasts.add_toast(toast);
+        }
+    };
+    let look = {
+        let (set, button, line, tell) = (set.clone(), button.clone(), line.clone(), tell.clone());
+        Rc::new(move |starting: bool| {
+            button.set_sensitive(false);
+            let (set, line, tell) = (set.clone(), line.clone(), tell.clone());
+            on_thread(update::check, move |found| match found {
+                Ok(Some(update)) => {
+                    let title = format!("{name} {} is out", update.version);
+                    line.set_text(&match update.replaces {
+                        true => title.clone(),
+                        false => format!(
+                            "{title}. A package installed this one, so it is updated the same way"
+                        ),
+                    });
+                    // Another package may take days to follow a release; the
+                    // Flatpak comes from the release itself.
+                    let offered = update.replaces || paths::in_flatpak();
+                    set(Next::Install(update));
+                    if starting && offered {
+                        tell(title);
+                    }
+                }
+                Ok(None) => {
+                    set(Next::Check);
+                    if !starting {
+                        line.set_text("This is the newest version");
+                    }
+                }
+                Err(e) => {
+                    set(Next::Check);
+                    if !starting {
+                        line.set_text(&e);
+                    }
+                }
+            });
+        })
+    };
+    look(true);
+    let (toasts, app) = (toasts.clone(), app.clone());
+    button.connect_clicked(move |button| {
+        let toast = shown.borrow_mut().take();
+        if let Some(toast) = toast {
+            toast.dismiss();
+        }
+        let step = next.borrow().clone();
+        match step {
+            Next::Check => look(false),
+            Next::Install(update) if !update.replaces => {
+                let window = button.root().and_downcast::<gtk::Window>();
+                gtk::UriLauncher::new(&update.page).launch(
+                    window.as_ref(),
+                    None::<&gtk::gio::Cancellable>,
+                    |_| {},
+                );
+            }
+            Next::Install(update) => {
+                button.set_sensitive(false);
+                let (set, tell, toasts, line_done) =
+                    (set.clone(), tell.clone(), toasts.clone(), line.clone());
+                let wanted = update.clone();
+                in_background(
+                    &bar,
+                    &line,
+                    move |progress| update::install(&wanted, progress),
+                    move |result| match result {
+                        Ok(()) => {
+                            let text = format!("{name} {} is installed", update.version);
+                            line_done.set_text(&format!("{text}. Restart to use it"));
+                            set(Next::Restart);
+                            tell(text);
+                        }
+                        Err(e) => {
+                            line_done.set_text(&e);
+                            toasts.add_toast(adw::Toast::new(&format!(
+                                "Could not update {name}: {e}"
+                            )));
+                            set(Next::Install(update));
+                        }
+                    },
+                );
+            }
+            // The launcher follows a running Roblox until it closes.
+            Next::Restart if !launch::running_builds().is_empty() => {
+                toasts.add_toast(adw::Toast::new(&format!(
+                    "Close {} first",
+                    flavor::current().client()
+                )));
+            }
+            Next::Restart => {
+                update::restart_after_quit();
+                app.quit();
+            }
+        }
+    });
+    group
 }
 
 fn rosemary_group(config: &Shared) -> adw::PreferencesGroup {
@@ -657,6 +802,7 @@ pub fn page(
 ) -> (gtk::Widget, adw::ActionRow) {
     let page = adw::PreferencesPage::new();
     let (input, controllers) = input_group(config);
+    page.add(&launcher_group(toasts, app));
     page.add(&rosemary_group(config));
     page.add(&roblox_group(config));
     page.add(&input);

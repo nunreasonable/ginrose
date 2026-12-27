@@ -78,8 +78,10 @@ cosmetic files put in after Ginrose has checked and rewritten them.
 - Opens the **Play buttons on roblox.com**, and gives the Roblox window its
   icon in taskbars and docks.
 - **Settings in tabs by subject**: Play, Graphics, Game, Integrations and
-  System. Play turns into Stop while Roblox runs. System updates, verifies
-  and repairs Roblox, downloads or updates Rosemary, and copies a diagnostic
+  System. Play turns into Stop while Roblox runs. System updates the launcher
+  itself (an install in your home folder; a package is updated as it was
+  installed), updates, verifies and repairs Roblox, downloads or updates
+  Rosemary, and copies a diagnostic
   for bug reports (`ginrose status` prints the same), with your home folder
   shown as `~` and no tokens.
 
@@ -96,7 +98,8 @@ curl -fsSL https://raw.githubusercontent.com/nunreasonable/ginrose/main/install-
 
 The script downloads the latest Ginrose release, checks it against
 `SHA256SUMS`, installs the GNOME 51 runtime from Flathub and installs Ginrose
-for your user, without root. Run it again to update. To remove Ginrose, run
+for your user, without root. Run it again to update; the launcher says when a
+release is out, in **System**. To remove Ginrose, run
 `flatpak uninstall --user me.daeese.apps.ginrose`; its data stays in
 `~/.var/app/me.daeese.apps.ginrose` until you delete that folder.
 

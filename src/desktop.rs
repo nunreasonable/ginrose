@@ -176,6 +176,13 @@ pub fn packaged() -> bool {
     std::env::split_paths(&dirs).any(|dir| dir.join("applications").join(&name).is_file())
 }
 
+/// Whether this user's menu entries start `program`.
+pub fn starts(program: &std::path::Path) -> bool {
+    let entry = paths::applications_dir().join(format!("{}.desktop", app_id()));
+    let exec = format!("Exec={}", quote(&program.to_string_lossy()));
+    std::fs::read_to_string(entry).is_ok_and(|text| text.lines().any(|line| line == exec))
+}
+
 /// Write the entries. With `default`, also make this app the program that
 /// opens its links, taking them over from whatever opened them before. The
 /// Flatpak's entries come with the package, and so do a distribution
@@ -186,8 +193,7 @@ pub fn install(default: bool) -> Result<(), String> {
     }
     let flavor = flavor::current();
     if !packaged() {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let exe = quote(&exe.to_string_lossy());
+        let exe = quote(&paths::program().to_string_lossy());
         install_icons()?;
         let dir = paths::applications_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

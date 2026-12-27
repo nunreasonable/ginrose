@@ -40,11 +40,11 @@ pub fn run() -> Result<Option<String>, String> {
             _ => {}
         }
     }
-    let program = std::env::current_exe().map_err(|e| e.to_string())?;
-    let left = match package_command(&program) {
+    let program = paths::program();
+    let left = match package_command(program) {
         Some(command) => Some(command),
         None if program.starts_with(paths::home_dir()) => {
-            if let Err(e) = std::fs::remove_file(&program) {
+            if let Err(e) = std::fs::remove_file(program) {
                 failed.push(format!("{}: {e}", program.display()));
             }
             None
@@ -109,7 +109,7 @@ impl Owner {
 }
 
 /// How to remove `program`, when something other than this app installed it.
-fn package_command(program: &Path) -> Option<String> {
+pub fn package_command(program: &Path) -> Option<String> {
     if paths::in_flatpak() {
         return Some(format!("flatpak uninstall {}", flavor::current().app_id()));
     }

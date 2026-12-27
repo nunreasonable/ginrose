@@ -33,6 +33,7 @@ mod studio;
 mod studio_ui;
 mod ui;
 mod uninstall;
+mod update;
 
 pub use flavor::Flavor;
 

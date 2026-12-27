@@ -364,8 +364,7 @@ fn list(root: &Path) -> Vec<String> {
 /// made to use all memory or time stops only the child.
 fn check_in_child(app: &Path, path: &str) -> Check<Vec<u8>> {
     use std::os::unix::process::CommandExt;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut command = std::process::Command::new(exe);
+    let mut command = std::process::Command::new(paths::program());
     command
         .arg("overlay-scan")
         .arg(app)
