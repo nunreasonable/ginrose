@@ -4,7 +4,7 @@
 use adw::prelude::*;
 use gtk::glib;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use super::{
@@ -12,6 +12,7 @@ use super::{
     save, switch_row,
 };
 use crate::config::Config;
+use crate::upscaler::{self, Upscaler};
 use crate::{dlss, flavor, gpu, smooth_motion};
 
 /// A frame pacing choice: the name, whether VSync is on, and Rosemary's
@@ -149,8 +150,10 @@ pub fn page(config: &Shared) -> gtk::Widget {
     if !studio && smooth_motion::available() {
         page.add(&smooth_motion_group(config));
     }
-    if !studio && dlss::available() {
-        page.add(&dlss_group(config));
+    if !studio {
+        for group in upscaling_groups(config) {
+            page.add(&group);
+        }
     }
     page.upcast()
 }
@@ -220,8 +223,8 @@ fn smooth_motion_group(config: &Shared) -> adw::PreferencesGroup {
         "NVIDIA Smooth Motion",
         "The NVIDIA driver makes a frame between each two Roblox draws, for twice the frames on \
          screen. Needs a GeForce RTX 40 or newer. It adds a little input lag, and helps most \
-         where Roblox draws less than half your monitor's refresh rate. DLSS Frame Generation, \
-         when installed and on, runs instead",
+         where Roblox draws less than half your monitor's refresh rate. FSR or DLSS frame \
+         generation, when on, runs instead",
     );
     let shared = config.clone();
     group.add(&switch_row(
@@ -236,165 +239,292 @@ fn smooth_motion_group(config: &Shared) -> adw::PreferencesGroup {
     group
 }
 
-/// One of the things DLSS does, by its field in the settings.
-type DlssChoice = fn(&mut Config) -> &mut bool;
+/// NVIDIA's files, as the page shows them: the row that says what is
+/// installed, and the way to get them.
+#[derive(Clone)]
+struct DlssFiles {
+    stored: adw::ActionRow,
+    delete: gtk::Button,
+    area: gtk::Box,
+    bar: gtk::ProgressBar,
+    line: gtk::Label,
+    /// The settings that ask for them: one download at a time.
+    askers: Rc<RefCell<Vec<gtk::Widget>>>,
+}
 
-/// NVIDIA DLSS: turning one of its switches on the first time shows NVIDIA's
-/// license, and downloads NVIDIA's libraries once it is accepted.
-fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
-    let group = group(
-        "NVIDIA DLSS (experimental)",
-        &format!(
-            "Ginrose does not come with it: when you turn on one of these, NVIDIA's files are \
-             downloaded from NVIDIA and Ginrose's bridge to them is built with your C++ \
-             compiler. {}",
-            dlss::NOTICE
-        ),
-    );
-    if crate::paths::in_flatpak() {
-        let row = adw::ActionRow::new();
-        row.set_title("Not in the Flatpak");
-        row.set_subtitle(dlss::NOT_IN_FLATPAK);
-        group.add(&row);
-        return group;
+impl DlssFiles {
+    fn new() -> DlssFiles {
+        let (stored, delete) = button_row("Installed", "", "Delete");
+        delete.add_css_class("destructive-action");
+        let (area, bar, line) = progress_area();
+        let files = DlssFiles {
+            stored,
+            delete,
+            area,
+            bar,
+            line,
+            askers: Rc::default(),
+        };
+        files.describe();
+        files
     }
-    let installed = dlss::installed().is_some();
-    let picture = switch_row(
-        "DLSS",
-        "Cleans up edges and flicker in the scene. Roblox's lowest graphics levels run without it",
-        config.borrow().dlss_picture && installed,
-        |_| {},
-    );
-    let generation = switch_row(
-        "Frame generation",
-        "Shows frames made by DLSS between each two the game draws",
-        config.borrow().dlss_frame_generation && installed,
-        |_| {},
-    );
-    let choices: [(adw::SwitchRow, DlssChoice); 2] = [
-        (picture.clone(), |config| &mut config.dlss_picture),
-        (generation.clone(), |config| {
-            &mut config.dlss_frame_generation
-        }),
-    ];
-    let (stored, delete) = button_row("Installed", "", "Delete");
-    delete.add_css_class("destructive-action");
-    let (area, bar, line) = progress_area();
-    let describe = {
-        let (stored, delete) = (stored.clone(), delete.clone());
-        move || {
-            let installed = dlss::installed();
-            stored.set_subtitle(&match &installed {
-                Some(path) => format!("Version {}, bridge in {}", dlss::VERSION, path.display()),
-                None => "Not installed".to_string(),
+
+    fn describe(&self) {
+        let installed = dlss::installed();
+        self.stored.set_subtitle(&match &installed {
+            Some(path) => format!("Version {}, bridge in {}", dlss::VERSION, path.display()),
+            None => "Not installed".to_string(),
+        });
+        self.delete.set_sensitive(installed.is_some());
+    }
+
+    fn set_askers_sensitive(&self, on: bool) {
+        for asker in self.askers.borrow().iter() {
+            asker.set_sensitive(on);
+        }
+    }
+
+    /// Show NVIDIA's license, and download the files once it is accepted.
+    /// `done` runs only if they are then installed.
+    fn obtain(&self, done: impl Fn() + 'static) {
+        self.set_askers_sensitive(false);
+        self.line.set_visible(true);
+        self.line.set_text("Getting NVIDIA's license");
+        self.bar.set_visible(false);
+        let files = self.clone();
+        let done = Rc::new(done);
+        let license = || dlss::ready().and_then(|_| dlss::license());
+        on_thread(license, move |text| {
+            let text = match text {
+                Ok(text) => text,
+                Err(e) => {
+                    files.set_askers_sensitive(true);
+                    files.line.set_text(&e);
+                    return;
+                }
+            };
+            files.line.set_text("");
+            let near = files.stored.clone();
+            ask_license(&near, &text, move |accepted| {
+                if !accepted {
+                    files.set_askers_sensitive(true);
+                    return;
+                }
+                let (shown, done) = (files.clone(), done.clone());
+                download(&files.bar, &files.line, move |worked| {
+                    if worked {
+                        done();
+                    }
+                    shown.set_askers_sensitive(true);
+                    shown.describe();
+                });
             });
-            delete.set_sensitive(installed.is_some());
+        });
+    }
+}
+
+/// FSR's frame generation, which is part of Rosemary.
+fn fsr_frames_row(config: &Shared) -> adw::SwitchRow {
+    let shared = config.clone();
+    switch_row(
+        "FSR frame generation",
+        "Shows a frame made by AMD FSR between each two the game draws, on any GPU. Adds a \
+         little input lag, and runs instead of any other frame generation",
+        config.borrow().fsr_frame_generation,
+        move |on| {
+            shared.borrow_mut().fsr_frame_generation = on;
+            save(&shared);
+        },
+    )
+}
+
+/// What cleans up the scene and enlarges it, and frame generation.
+/// Picking something of NVIDIA's the first time shows NVIDIA's license, and
+/// downloads NVIDIA's libraries once it is accepted.
+fn upscaling_groups(config: &Shared) -> Vec<adw::PreferencesGroup> {
+    let nvidia = dlss::available();
+    let can_install = nvidia && !crate::paths::in_flatpak();
+    let files = DlssFiles::new();
+    // Set while a setting is moved back by the code, so that is not taken as
+    // the player's own change.
+    let quiet = Rc::new(Cell::new(false));
+
+    let mut choices = vec![Upscaler::Off, Upscaler::Fsr];
+    if can_install {
+        choices.push(Upscaler::Dlss);
+    }
+    let position = {
+        let choices = choices.clone();
+        // One left on before an update of NVIDIA's files shows as off.
+        move |config: &Config| {
+            let picked = upscaler::picked(config);
+            let usable = picked != Upscaler::Dlss || dlss::installed().is_some();
+            let at = choices.iter().position(|&choice| choice == picked);
+            at.filter(|_| usable).unwrap_or(0) as u32
         }
     };
-    describe();
-
-    // Set while a switch is moved back by the code, so that is not taken
-    // as the player's own change.
-    let quiet = Rc::new(Cell::new(false));
-    let set_quietly = {
-        let quiet = quiet.clone();
-        move |switch: &adw::SwitchRow, on: bool| {
+    let labels: Vec<&str> = choices.iter().map(|choice| choice.label()).collect();
+    let picker = combo_row(
+        "Upscaler",
+        "FSR runs on any GPU; DLSS needs a GeForce RTX card",
+        &labels,
+        position(&config.borrow()),
+        |_| {},
+    );
+    let show_picked = {
+        let (config, picker, quiet) = (config.clone(), picker.clone(), quiet.clone());
+        move || {
+            let at = position(&config.borrow());
             quiet.set(true);
-            switch.set_active(on);
+            picker.set_selected(at);
             quiet.set(false);
         }
     };
-    // One download at a time, whichever switch asked for it.
-    let set_sensitive = {
-        let (picture, generation) = (picture.clone(), generation.clone());
+    {
+        let (config, files, quiet) = (config.clone(), files.clone(), quiet.clone());
+        let show_picked = show_picked.clone();
+        picker.connect_selected_notify(move |row| {
+            let Some(&choice) = choices.get(row.selected() as usize) else {
+                return;
+            };
+            if quiet.get() {
+                return;
+            }
+            if choice != Upscaler::Dlss || dlss::installed().is_some() {
+                upscaler::pick(&mut config.borrow_mut(), choice);
+                save(&config);
+                return;
+            }
+            // As it was until the license is accepted and the download done.
+            show_picked();
+            let (config, show_picked) = (config.clone(), show_picked.clone());
+            files.obtain(move || {
+                // Frame generation left on before shows as off: it stays off.
+                config.borrow_mut().dlss_frame_generation = false;
+                upscaler::pick(&mut config.borrow_mut(), Upscaler::Dlss);
+                save(&config);
+                show_picked();
+            });
+        });
+    }
+    let labels = upscaler::MODES.map(|mode| mode.label);
+    let picked = upscaler::mode(&config.borrow());
+    let mode = {
+        let config = config.clone();
+        combo_row(
+            "Mode",
+            // Short: a longer one leaves the picked mode no room.
+            "Smaller modes draw fewer pixels, for more FPS",
+            &labels,
+            picked as u32,
+            move |at| {
+                if let Some(mode) = upscaler::MODES.get(at as usize) {
+                    config.borrow_mut().dlss_mode = mode.id.into();
+                    save(&config);
+                }
+            },
+        )
+    };
+    let upscaling = group(
+        "Upscaling and frame generation (experimental)",
+        "Cleans up edges and flicker in the scene, and enlarges a scene drawn smaller. Menus and \
+         text keep their full size. Roblox's lowest graphics levels run without it",
+    );
+    upscaling.add(&picker);
+    upscaling.add(&mode);
+    let fsr_frames = fsr_frames_row(config);
+    upscaling.add(&fsr_frames);
+    if !nvidia {
+        return vec![upscaling];
+    }
+
+    let dlss_group = group(
+        "NVIDIA DLSS (experimental)",
+        &format!(
+            "Ginrose does not come with it: when you pick DLSS or turn on its frame generation, \
+             NVIDIA's files are downloaded from NVIDIA and Ginrose's bridge to them is built \
+             with your C++ compiler. {}",
+            dlss::NOTICE
+        ),
+    );
+    if !can_install {
+        let row = adw::ActionRow::new();
+        row.set_title("Not in the Flatpak");
+        row.set_subtitle(dlss::NOT_IN_FLATPAK);
+        dlss_group.add(&row);
+        return vec![upscaling, dlss_group];
+    }
+    let generation = switch_row(
+        "DLSS frame generation",
+        "Shows frames made by DLSS between each two the game draws",
+        dlss::installed().is_some()
+            && config.borrow().dlss_frame_generation
+            && !config.borrow().fsr_frame_generation,
+        |_| {},
+    );
+    // One generator at a time: turning one on turns the other off.
+    {
+        let generation = generation.clone();
+        fsr_frames.connect_active_notify(move |switch| {
+            if switch.is_active() {
+                generation.set_active(false);
+            }
+        });
+    }
+    let show_generation = {
+        let (generation, quiet) = (generation.clone(), quiet.clone());
         move |on: bool| {
-            picture.set_sensitive(on);
-            generation.set_sensitive(on);
+            quiet.set(true);
+            generation.set_active(on);
+            quiet.set(false);
         }
     };
-    for (switch, choice) in choices.clone() {
-        let (config, quiet, set_quietly, set_sensitive, describe) = (
-            config.clone(),
-            quiet.clone(),
-            set_quietly.clone(),
-            set_sensitive.clone(),
-            describe.clone(),
-        );
-        let (bar, line) = (bar.clone(), line.clone());
-        switch.connect_active_notify(move |switch| {
+    files
+        .askers
+        .borrow_mut()
+        .extend([picker.upcast(), generation.clone().upcast()]);
+    {
+        let (config, files, quiet) = (config.clone(), files.clone(), quiet.clone());
+        let (show_generation, show_picked) = (show_generation.clone(), show_picked.clone());
+        generation.connect_active_notify(move |switch| {
             if quiet.get() {
                 return;
             }
             let on = switch.is_active();
             if !on || dlss::installed().is_some() {
-                *choice(&mut config.borrow_mut()) = on;
+                config.borrow_mut().dlss_frame_generation = on;
                 save(&config);
+                if on {
+                    fsr_frames.set_active(false);
+                }
                 return;
             }
-            // Off until the license is accepted and the download is done.
-            set_quietly(switch, false);
-            set_sensitive(false);
-            line.set_visible(true);
-            line.set_text("Getting NVIDIA's license");
-            bar.set_visible(false);
-            let (config, set_quietly, set_sensitive, describe) = (
-                config.clone(),
-                set_quietly.clone(),
-                set_sensitive.clone(),
-                describe.clone(),
-            );
-            let (switch, bar, line) = (switch.clone(), bar.clone(), line.clone());
-            let license = || dlss::ready().and_then(|_| dlss::license());
-            on_thread(license, move |text| match text {
-                Err(e) => {
-                    set_sensitive(true);
-                    line.set_text(&e);
-                }
-                Ok(text) => {
-                    line.set_text("");
-                    let near = switch.clone();
-                    ask_license(&near, &text, move |accepted| {
-                        if !accepted {
-                            set_sensitive(true);
-                            return;
-                        }
-                        let (config, set_quietly, set_sensitive, describe) = (
-                            config.clone(),
-                            set_quietly.clone(),
-                            set_sensitive.clone(),
-                            describe.clone(),
-                        );
-                        let shown = switch.clone();
-                        download(&switch, &bar, &line, move |done| {
-                            if done {
-                                // Another one left on before an update or a
-                                // deletion shows as off: it stays off.
-                                config.borrow_mut().dlss_picture = false;
-                                config.borrow_mut().dlss_frame_generation = false;
-                                *choice(&mut config.borrow_mut()) = true;
-                                save(&config);
-                                set_quietly(&shown, true);
-                            }
-                            set_sensitive(true);
-                            describe();
-                        });
-                    });
-                }
+            show_generation(false);
+            let (config, fsr_frames) = (config.clone(), fsr_frames.clone());
+            let (show_generation, show_picked) = (show_generation.clone(), show_picked.clone());
+            files.obtain(move || {
+                // DLSS picked before shows as off: it stays off.
+                config.borrow_mut().dlss_picture = false;
+                config.borrow_mut().dlss_frame_generation = true;
+                save(&config);
+                fsr_frames.set_active(false);
+                show_generation(true);
+                show_picked();
             });
         });
     }
     {
-        let (config, describe, line) = (config.clone(), describe.clone(), line.clone());
-        delete.connect_clicked(move |_| {
-            for (switch, choice) in &choices {
-                *choice(&mut config.borrow_mut()) = false;
-                set_quietly(switch, false);
-            }
+        let (config, files) = (config.clone(), files.clone());
+        files.delete.clone().connect_clicked(move |_| {
+            config.borrow_mut().dlss_picture = false;
+            config.borrow_mut().dlss_frame_generation = false;
             save(&config);
+            show_generation(false);
+            show_picked();
             if let Err(e) = dlss::remove() {
-                line.set_text(&format!("Could not delete it: {e}"));
+                files.line.set_text(&format!("Could not delete it: {e}"));
             }
-            describe();
+            files.describe();
         });
     }
     let labels = dlss::FRAMES.map(|frames| format!("{frames}x"));
@@ -419,38 +549,18 @@ fn dlss_group(config: &Shared) -> adw::PreferencesGroup {
             },
         )
     };
-    let labels = dlss::MODES.map(|mode| mode.label);
-    let picked = dlss::mode(&config.borrow());
-    let mode = {
-        let config = config.clone();
-        combo_row(
-            "DLSS mode",
-            // Short: a longer one leaves the picked mode no room.
-            "Smaller modes draw fewer pixels, for more FPS",
-            &labels,
-            picked as u32,
-            move |at| {
-                if let Some(mode) = dlss::MODES.get(at as usize) {
-                    config.borrow_mut().dlss_mode = mode.id.into();
-                    save(&config);
-                }
-            },
-        )
-    };
-    group.add(&picture);
-    group.add(&mode);
     // GeForce RTX 40 cards and newer make frames, and only RTX 50 ones more
     // than 2x.
     let card = gpu::in_use(&config.borrow().gpu);
     if card.as_ref().is_some_and(|gpu| gpu.makes_frames()) {
-        group.add(&generation);
+        dlss_group.add(&generation);
     }
     if card.is_some_and(|gpu| gpu.makes_several_frames()) {
-        group.add(&frames);
+        dlss_group.add(&frames);
     }
-    group.add(&stored);
-    group.add(&area);
-    group
+    dlss_group.add(&files.stored);
+    dlss_group.add(&files.area);
+    vec![upscaling, dlss_group]
 }
 
 /// NVIDIA's license, to scroll through and accept or not. Only an adult can
@@ -486,12 +596,7 @@ fn ask_license(near: &impl IsA<gtk::Widget>, text: &str, answer: impl Fn(bool) +
 
 /// Download the library with the progress shown; `done` gets whether it
 /// worked.
-fn download(
-    switch: &adw::SwitchRow,
-    bar: &gtk::ProgressBar,
-    line: &gtk::Label,
-    done: impl FnOnce(bool) + 'static,
-) {
+fn download(bar: &gtk::ProgressBar, line: &gtk::Label, done: impl FnOnce(bool) + 'static) {
     bar.set_visible(true);
     let (tx, rx) = std::sync::mpsc::channel::<(String, Option<f64>)>();
     let (shown_bar, shown_line) = (bar.clone(), line.clone());
@@ -509,11 +614,10 @@ fn download(
             }
         }
     });
-    let (switch, bar, line) = (switch.clone(), bar.clone(), line.clone());
+    let (bar, line) = (bar.clone(), line.clone());
     on_thread(
         move || dlss::install(&|text, fraction| drop(tx.send((text.to_string(), fraction)))),
         move |result| {
-            switch.set_sensitive(true);
             bar.set_visible(false);
             match result {
                 Ok(_) => {

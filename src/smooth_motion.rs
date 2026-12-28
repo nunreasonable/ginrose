@@ -6,6 +6,7 @@ use std::process::Command;
 
 use crate::config::Config;
 use crate::gpu;
+use crate::upscaler::{self, Upscaler};
 
 const LAYER: &str = "VK_LAYER_NV_present";
 
@@ -30,7 +31,7 @@ pub const MANGOHUD_CHECK: &str =
 
 pub fn environment(config: &Config, command: &mut Command) {
     // Two frame generators would each double the other's frames.
-    if !config.smooth_motion || crate::dlss::active(config) {
+    if !config.smooth_motion || upscaler::frames(config) != Upscaler::Off {
         return;
     }
     command.env("NVPRESENT_ENABLE_SMOOTH_MOTION", "1");

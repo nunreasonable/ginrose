@@ -6,6 +6,7 @@
 use std::process::Command;
 
 use crate::config::Config;
+use crate::upscaler::{self, Upscaler};
 use crate::{dlss, gpu, paths, smooth_motion};
 
 pub fn environment(config: &Config, command: &mut Command) {
@@ -39,25 +40,22 @@ fn layout(config: &Config, cpu: &str, gpu: Option<gpu::Gpu>) -> String {
     .into_iter()
     .map(String::from)
     .collect::<Vec<_>>();
-    let dlss = dlss::active(config);
-    let smooth_motion = config.smooth_motion && !dlss;
+    let maker = upscaler::frames(config);
+    let smooth_motion = config.smooth_motion && maker == Upscaler::Off;
     if smooth_motion {
         lines.push("custom_text=Smooth Motion".into());
         lines.push(format!("exec={}", smooth_motion::MANGOHUD_CHECK));
     }
-    if dlss::picture_active(config) {
-        lines.push("custom_text=DLSS".into());
-        lines.push(format!("exec={}", dlss::mangohud_checks().picture));
-    }
-    if dlss {
+    lines.extend(upscaler::mangohud_lines(config));
+    if maker != Upscaler::Off {
         let checks = dlss::mangohud_checks();
-        lines.push("custom_text=DLSS-G".into());
+        lines.push(format!("custom_text={}-G", maker.short()));
         lines.push(format!("exec={}", checks.mode));
         lines.push("custom_text=Frames".into());
         lines.push(format!("exec={}", checks.real));
         lines.push(format!("exec={}", checks.made));
     }
-    if !smooth_motion && !dlss {
+    if !smooth_motion && maker == Upscaler::Off {
         lines.push("custom_text=Frame gen".into());
         lines.push("exec=echo off".into());
     }

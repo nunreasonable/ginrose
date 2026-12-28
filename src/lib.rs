@@ -34,6 +34,7 @@ mod studio_ui;
 mod ui;
 mod uninstall;
 mod update;
+mod upscaler;
 
 pub use flavor::Flavor;
 

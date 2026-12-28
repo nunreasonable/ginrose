@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 
 use sha1::{Digest, Sha1};
 
-use crate::{gpu, paths, roblox};
+use crate::{gpu, paths, roblox, upscaler};
 
 /// The NVIDIA/DLSS commit of release v310.9.16.
 const COMMIT: &str = "9981c6350dc58c0ce21f024fd65e31e851c31689";
@@ -370,15 +370,6 @@ pub fn remove() -> Result<(), String> {
     }
 }
 
-/// Where Rosemary writes what DLSS Frame Generation does, such as "2x, 98
-/// frames/s", while NVIDIA makes frames; there is no file otherwise.
-fn status() -> PathBuf {
-    paths::runtime_dir().join(format!(
-        "{}-dlssg-status",
-        crate::flavor::current().command()
-    ))
-}
-
 /// What MangoHud shows of DLSS-G, from the status Rosemary writes as
 /// "2x, 98 real/s, 97 made/s, DLAA": the mode, and the frames Roblox drew and the
 /// frames made between them each second.
@@ -386,12 +377,10 @@ pub struct MangohudChecks {
     pub mode: String,
     pub real: String,
     pub made: String,
-    /// The mode, such as "DLAA" or "Quality", while DLSS cleans up the scene.
-    pub picture: String,
 }
 
 pub fn mangohud_checks() -> MangohudChecks {
-    let status = status();
+    let status = upscaler::status();
     let status = status.display();
     // No commas or double quotes, which MangoHud's config may split on.
     let count =
@@ -400,54 +389,7 @@ pub fn mangohud_checks() -> MangohudChecks {
         mode: format!("sed 's|[^0-9x].*||' '{status}' 2>/dev/null || echo off"),
         real: count("real"),
         made: count("made"),
-        picture: format!(
-            "grep -oE 'DLAA|Quality|Balanced|Performance' '{status}' 2>/dev/null || echo off"
-        ),
     }
-}
-
-/// Where Roblox keeps each frame's camera: `Globals.ViewProjection`, a
-/// world-to-clip float4x4 stored by rows at the start of vertex buffer 0.
-const ROBLOX_CAMERA: &str = "vertex:0:0:rows";
-
-/// Where Roblox keeps the share of its scene textures it draws on, which
-/// water and glass read the scene behind them by: a float2 in the same
-/// constants, bound at the same index for vertices and fragments.
-const ROBLOX_FRACTION: &str = "0:808";
-
-/// How the scene is drawn for DLSS, by NVIDIA's names.
-pub struct Mode {
-    /// What Rosemary and the config call it.
-    pub id: &'static str,
-    pub label: &'static str,
-}
-
-/// From the best picture to the most FPS; the first is the default.
-pub const MODES: [Mode; 4] = [
-    Mode {
-        id: "native",
-        label: "DLAA (full size)",
-    },
-    Mode {
-        id: "quality",
-        label: "Quality (67%)",
-    },
-    Mode {
-        id: "balanced",
-        label: "Balanced (58%)",
-    },
-    Mode {
-        id: "performance",
-        label: "Performance (50%)",
-    },
-];
-
-/// Where the mode the player picked is in `MODES`.
-pub fn mode(config: &crate::config::Config) -> usize {
-    MODES
-        .iter()
-        .position(|mode| mode.id == config.dlss_mode)
-        .unwrap_or(0)
 }
 
 /// The frames shown for each one Roblox draws, which the player picks from.
@@ -456,28 +398,27 @@ pub const FRAMES: [u32; 3] = [2, 3, 4];
 /// Whether this launch runs DLSS Frame Generation.
 pub fn active(config: &crate::config::Config) -> bool {
     config.dlss_frame_generation
+        && !config.fsr_frame_generation
         && gpu::in_use(&config.gpu).is_some_and(|gpu| gpu.makes_frames())
         && installed().is_some()
 }
 
-/// Whether this launch cleans up the scene with DLSS.
-pub fn picture_active(config: &crate::config::Config) -> bool {
-    config.dlss_picture
-        && gpu::in_use(&config.gpu).is_some_and(|gpu| gpu.runs_dlss())
-        && installed().is_some()
+/// Whether DLSS can clean up the scene on this launch.
+pub fn picture_ready(config: &crate::config::Config) -> bool {
+    gpu::in_use(&config.gpu).is_some_and(|gpu| gpu.runs_dlss()) && installed().is_some()
 }
 
-/// Tell Rosemary where the bridge is and what to use it for, when the player
-/// turned something of it on.
+/// Tell Rosemary where the bridge is and how many frames to make with it,
+/// when the player turned something of it on.
 pub fn environment(config: &crate::config::Config, command: &mut std::process::Command) {
     // Asked for on a card that cannot do it, frame generation would keep the
     // bridge from starting, and the rest of DLSS with it.
-    let (makes, cleans) = (active(config), picture_active(config));
+    let makes = active(config);
+    let cleans = upscaler::active(config) == upscaler::Upscaler::Dlss;
     if (makes || cleans)
         && let Some(bridge) = installed()
     {
         command.env("ROSEMARY_DLSSG_LIBRARY", bridge);
-        command.env("ROSEMARY_DLSSG_CAMERA", ROBLOX_CAMERA);
         let several = gpu::in_use(&config.gpu).is_some_and(|gpu| gpu.makes_several_frames());
         let frames = if !makes {
             1
@@ -487,17 +428,10 @@ pub fn environment(config: &crate::config::Config, command: &mut std::process::C
             FRAMES[0]
         };
         command.env("ROSEMARY_DLSSG_FRAMES", frames.to_string());
-        if cleans {
-            command.env("ROSEMARY_DLSS_PICTURE", MODES[mode(config)].id);
-            command.env("ROSEMARY_DLSS_FRACTION", ROBLOX_FRACTION);
-        }
         let log_dir = paths::logs_dir().join("ngx");
         if std::fs::create_dir_all(&log_dir).is_ok() {
             command.env("ROSEMARY_DLSSG_LOG_DIR", log_dir);
         }
-        // A file left by an earlier run would claim frames this one did not make.
-        let _ = std::fs::remove_file(status());
-        command.env("ROSEMARY_DLSSG_STATUS", status());
     }
 }
 
@@ -514,16 +448,6 @@ mod tests {
             hex(&hasher.finalize()),
             "ce013625030ba8dba906f756967f9e9ca394464a"
         );
-    }
-
-    #[test]
-    fn an_unknown_mode_is_the_first() {
-        let mut config = crate::config::Config::default();
-        assert_eq!(mode(&config), 0);
-        config.dlss_mode = "performance".into();
-        assert_eq!(MODES[mode(&config)].id, "performance");
-        config.dlss_mode = "ultra".into();
-        assert_eq!(mode(&config), 0);
     }
 
     #[test]

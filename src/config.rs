@@ -87,9 +87,13 @@ pub struct Config {
     /// Use NVIDIA DLSS Frame Generation, once its library is downloaded
     /// (`dlss`).
     pub dlss_frame_generation: bool,
-    /// Clean up the scene with NVIDIA DLSS (`dlss`).
+    /// Use AMD FSR's frame generation, instead of any other (`upscaler`).
+    pub fsr_frame_generation: bool,
+    /// Clean up the scene with NVIDIA DLSS, or with AMD FSR; one at most
+    /// (`upscaler`).
     pub dlss_picture: bool,
-    /// How the scene is drawn for that, by `dlss::Mode::id`.
+    pub fsr_picture: bool,
+    /// How the scene is drawn for either, by `upscaler::Mode::id`.
     pub dlss_mode: String,
     /// Frames shown for each one Roblox draws with it: 2, 3 or 4
     /// (`dlss::FRAMES`).
@@ -150,7 +154,9 @@ impl Config {
             perf_hud: false,
             smooth_motion: false,
             dlss_frame_generation: false,
+            fsr_frame_generation: false,
             dlss_picture: false,
+            fsr_picture: false,
             dlss_mode: "native".into(),
             dlss_frames: 2,
             perf_hud_position: crate::hud::DEFAULT_POSITION.to_string(),

@@ -37,6 +37,14 @@ from:
 - Sober's `asset_overlay` and Bloxstrap's mods were the model for the asset
   overlay.
 
+## AMD FSR
+
+ginrose-rosemary contains AMD FidelityFX Super Resolution 3.1, from the
+[FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK),
+copyright Advanced Micro Devices, Inc., under the MIT license. Its text is in
+ginrose-rosemary's `crates/metal/src/framegen/fsr/LICENSE.txt`. Ginrose is not
+affiliated with AMD or endorsed by it.
+
 ## NVIDIA DLSS
 
 NVIDIA DLSS belongs to NVIDIA. Ginrose is not affiliated with NVIDIA or

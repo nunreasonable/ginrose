@@ -292,6 +292,7 @@ fn environment(config: &Config, command: &mut Command) {
     }
     crate::hud::environment(config, command);
     crate::dlss::environment(config, command);
+    crate::upscaler::environment(config, command);
     crate::smooth_motion::environment(config, command);
     if paths::in_flatpak() {
         // Matches the client entry the package exports, for the window's icon.
