@@ -1,12 +1,11 @@
-//! The Integrations tab: Discord, the server's region and the browser's
-//! Roblox links.
+//! Settings for Discord, the server's region and the browser's Roblox links.
 
 use adw::prelude::*;
 
-use super::{Shared, combo_row, group, save, switch_row};
+use super::{Shared, group, position_row, save, switch_row};
 use crate::{desktop, flavor};
 
-fn discord_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
+pub fn discord_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
     let c = config.borrow().discord.clone();
     let discord = group(
         "Discord",
@@ -64,7 +63,7 @@ fn discord_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::Preference
     discord
 }
 
-fn region_group(config: &Shared) -> adw::PreferencesGroup {
+pub fn region_group(config: &Shared) -> adw::PreferencesGroup {
     let c = config.borrow().clone();
     let region = group(
         "Server region",
@@ -81,10 +80,8 @@ fn region_group(config: &Shared) -> adw::PreferencesGroup {
         },
     ));
     let shared = config.clone();
-    region.add(&combo_row(
-        "Position",
-        "",
-        &crate::region::POSITIONS.map(|(_, label)| label),
+    region.add(&position_row(
+        "Region position",
         crate::region::position_index(&c.region_position),
         move |index| {
             shared.borrow_mut().region_position = crate::region::position_name(index).to_string();
@@ -143,12 +140,4 @@ pub fn links_group(toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
     });
     links.add(&row);
     links
-}
-
-pub fn page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
-    let page = adw::PreferencesPage::new();
-    page.add(&discord_group(config, toasts));
-    page.add(&region_group(config));
-    page.add(&links_group(toasts));
-    page.upcast()
 }

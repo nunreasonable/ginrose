@@ -416,12 +416,12 @@ pub fn window(app: &adw::Application, finished: impl Fn() + 'static) {
     // saves over a file it cannot read.
     let (advanced_page, inner) = page(
         "Advanced",
-        "Optional. Rosemary settings that stay off unless asked for, and take effect the next time Roblox opens. Later they are in System, Input and window, and in Graphics, Performance. Any other setting Rosemary allows goes in the settings file, under extra_env.",
+        "Optional. Rosemary settings that stay off unless asked for, and take effect the next time Roblox opens. Later you find each with the search in the launcher. Any other setting Rosemary allows goes in the settings file, under extra_env.",
     );
     let group = adw::PreferencesGroup::new();
     let switches: Vec<adw::SwitchRow> = crate::ui::SWITCH_TEXT
         .iter()
-        .map(|(title, subtitle)| {
+        .map(|(title, subtitle, _)| {
             let row = adw::SwitchRow::builder()
                 .title(*title)
                 .subtitle(*subtitle)

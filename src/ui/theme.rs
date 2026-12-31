@@ -5,6 +5,7 @@
 //! December Ginrose and Ginrose Arthemis have snow on their briars.
 
 use adw::prelude::*;
+use gtk::gdk;
 
 use crate::flavor::{self, Flavor};
 
@@ -17,6 +18,8 @@ struct Scheme {
     /// The December background; `None` keeps `background` all year.
     december: Option<&'static [u8]>,
     card: &'static str,
+    /// The part of the bar's stem that has not grown yet.
+    stem: &'static str,
     /// The accent as text on the ground, so it reads on black or on white.
     accent_text: &'static str,
 }
@@ -35,6 +38,7 @@ const GINROSE: Theme = Theme {
             "../../assets/play-background-december-dark.jpg"
         )),
         card: "#1E1A20",
+        stem: "#74384E",
         accent_text: "#F07FA5",
     },
     light: Scheme {
@@ -43,6 +47,7 @@ const GINROSE: Theme = Theme {
             "../../assets/play-background-december-light.jpg"
         )),
         card: "#FAF3F6",
+        stem: "#D3A0B2",
         accent_text: "#B3305C",
     },
 };
@@ -53,12 +58,14 @@ const STUDIO: Theme = Theme {
         background: include_bytes!("../../assets/studio-background-dark.jpg"),
         december: None,
         card: "#181C24",
+        stem: "#2F5B8F",
         accent_text: "#6FB4FF",
     },
     light: Scheme {
         background: include_bytes!("../../assets/studio-background-light.jpg"),
         december: None,
         card: "#F1F5FB",
+        stem: "#A0BFE3",
         accent_text: "#1D5DB5",
     },
 };
@@ -71,6 +78,7 @@ const ARTHEMIS: Theme = Theme {
             "../../assets/arthemis-background-december-dark.jpg"
         )),
         card: "#1A1420",
+        stem: "#5B3780",
         accent_text: "#C38BF0",
     },
     light: Scheme {
@@ -79,6 +87,7 @@ const ARTHEMIS: Theme = Theme {
             "../../assets/arthemis-background-december-light.jpg"
         )),
         card: "#F5F0FA",
+        stem: "#C4A5DE",
         accent_text: "#7428AE",
     },
 };
@@ -123,15 +132,36 @@ pub fn accent_rgb() -> (f64, f64, f64) {
     (channel(0), channel(2), channel(4))
 }
 
+/// What the bar at the left is drawn with.
+pub struct RailColors {
+    pub ground: gdk::RGBA,
+    pub stem: gdk::RGBA,
+    pub bright: gdk::RGBA,
+}
+
+pub fn rail_colors() -> RailColors {
+    let scheme = scheme(theme(), dark());
+    let color = |hex| gdk::RGBA::parse(hex).unwrap_or(gdk::RGBA::BLACK);
+    RailColors {
+        ground: color(ground(dark())),
+        stem: color(scheme.stem),
+        bright: color(scheme.accent_text),
+    }
+}
+
+fn ground(dark: bool) -> &'static str {
+    match dark {
+        true => "#000000",
+        false => "#FFFFFF",
+    }
+}
+
 fn css(theme: &Theme, dark: bool) -> String {
     let accent = theme.accent;
     let Scheme {
         card, accent_text, ..
     } = scheme(theme, dark);
-    let ground = match dark {
-        true => "#000000",
-        false => "#FFFFFF",
-    };
+    let ground = ground(dark);
     format!(
         ".{MAIN} {{
             --window-bg-color: {ground};
@@ -147,7 +177,34 @@ fn css(theme: &Theme, dark: bool) -> String {
             --accent-color: {accent_text};
         }}
         .{MAIN} viewswitcher button:hover {{ background-color: alpha({accent}, 0.12); }}
-        .{MAIN} viewswitcher button:checked {{ background-color: alpha({accent}, 0.24); }}"
+        .{MAIN} viewswitcher button:checked {{ background-color: alpha({accent}, 0.24); }}
+        .ginrose-rail button {{ padding: 0; font-weight: normal; }}
+        .ginrose-rail button.group {{
+            min-height: 30px;
+            padding: 0 8px;
+            color: alpha(var(--window-fg-color), 0.65);
+        }}
+        .ginrose-rail button.group.current {{ color: var(--window-fg-color); }}
+        .ginrose-tag {{
+            color: {accent_text};
+            border: 1px solid {accent_text};
+            border-radius: 20px;
+            padding: 1px 9px;
+            font-size: 0.85em;
+        }}
+        .ginrose-screen {{
+            background: alpha(currentColor, 0.08);
+            border-radius: 7px;
+            padding: 5px;
+        }}
+        .ginrose-screen button {{
+            min-width: 26px;
+            min-height: 20px;
+            padding: 0;
+            border-radius: 3px;
+        }}
+        .ginrose-screen button:checked {{ background: {accent}; }}
+        .{MAIN} row .subtitle link {{ color: inherit; }}"
     )
 }
 
@@ -169,11 +226,22 @@ pub fn load() {
     });
 }
 
-fn show_background(picture: &gtk::Picture, dark: bool) {
-    let bytes = gtk::glib::Bytes::from_static(background(dark));
-    if let Ok(texture) = gtk::gdk::Texture::from_bytes(&bytes) {
-        picture.set_paintable(Some(&texture));
-    }
+/// Show in `picture` what `bytes` gives for dark or light, also when the
+/// desktop's preference changes.
+fn follow_scheme(picture: &gtk::Picture, bytes: impl Fn(bool) -> &'static [u8] + 'static) {
+    let show = move |picture: &gtk::Picture, dark| {
+        let bytes = gtk::glib::Bytes::from_static(bytes(dark));
+        if let Ok(texture) = gdk::Texture::from_bytes(&bytes) {
+            picture.set_paintable(Some(&texture));
+        }
+    };
+    show(picture, dark());
+    let weak = picture.downgrade();
+    adw::StyleManager::default().connect_dark_notify(move |manager| {
+        if let Some(picture) = weak.upgrade() {
+            show(&picture, manager.is_dark());
+        }
+    });
 }
 
 /// The page over the background picture, which covers it at any window size.
@@ -183,16 +251,36 @@ pub fn with_background(page: &impl IsA<gtk::Widget>) -> gtk::Widget {
     picture.set_content_fit(gtk::ContentFit::Cover);
     picture.set_can_shrink(true);
     picture.set_can_target(false);
-    show_background(&picture, dark());
-    let weak = picture.downgrade();
-    adw::StyleManager::default().connect_dark_notify(move |manager| {
-        if let Some(picture) = weak.upgrade() {
-            show_background(&picture, manager.is_dark());
-        }
-    });
+    follow_scheme(&picture, background);
     overlay.set_child(Some(&picture));
     overlay.add_overlay(page);
     overlay.upcast()
+}
+
+/// Who makes Ginrose, for the end of each page. `on_background` is for one
+/// over the picture of [`with_background`], which has white snow in December.
+pub fn footer(on_background: bool) -> adw::Clamp {
+    let picture = gtk::Picture::new();
+    picture.set_opacity(0.8);
+    // Its least size: in a page that scrolls it would shrink to nothing.
+    picture.set_size_request(148, 36);
+    picture.set_can_target(false);
+    picture.set_alternative_text(Some("Powered by Ginrose devs"));
+    let on_snow = on_background && december();
+    follow_scheme(&picture, move |dark| match dark && !on_snow {
+        true => include_bytes!("../../assets/ginrose-devs-dark.png"),
+        false => include_bytes!("../../assets/ginrose-devs-light.png"),
+    });
+    // The picture is larger, for screens that draw at twice the size.
+    adw::Clamp::builder()
+        .maximum_size(148)
+        .tightening_threshold(148)
+        .child(&picture)
+        .valign(gtk::Align::End)
+        .vexpand(true)
+        .margin_top(44)
+        .margin_bottom(22)
+        .build()
 }
 
 #[cfg(test)]

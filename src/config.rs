@@ -106,6 +106,8 @@ pub struct Config {
     pub vr_depth: u32,
     /// Where: one of `hud::POSITIONS`.
     pub perf_hud_position: String,
+    /// The launcher's bar at the left shows the sections' names too.
+    pub wide_bar: bool,
     /// The first-run setup has been through to the end.
     pub setup_done: bool,
     /// Replace some of Roblox's files with the checked ones from
@@ -169,6 +171,7 @@ impl Config {
             vr_width: crate::vr::DEFAULT_WIDTH,
             vr_depth: crate::vr::DEFAULT_DEPTH,
             perf_hud_position: crate::hud::DEFAULT_POSITION.to_string(),
+            wide_bar: true,
             setup_done: false,
             overlay_enabled: false,
         };

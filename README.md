@@ -70,8 +70,8 @@ cosmetic files put in after Ginrose has checked and rewritten them.
   of signs of programs, archives and scripts must not match, and PNG, DDS
   and font files are written again by Ginrose. Meshes, shaders, scripts,
   settings, effect, terrain and material textures and game sounds are never
-  replaced, since they can give an advantage. The Game tab's Asset overlay
-  page and `ginrose overlay check` list what was taken and why the rest was
+  replaced, since they can give an advantage. **Games and files**, **Your own
+  files** and `ginrose overlay check` list what was taken and why the rest was
   not.
 - **Copy and paste with Ctrl.** The Mac client expects Command, which most
   Linux desktops keep for themselves.
@@ -243,8 +243,8 @@ private channels. Remove the file once the account is back on LIVE.
 
 ## More frames per second
 
-Recommended: turn on **Wait longer before sleeping** in the Graphics tab,
-under Performance (the setup's Advanced page has it too). In
+Recommended: turn on **Wait longer before sleeping** in **Frame rate**,
+under Processor (the setup's Advanced page has it too). In
 `~/.config/ginrose/config.json` (Flatpak:
 `~/.var/app/me.daeese.apps.ginrose/config/ginrose/config.json`) it is
 `"longer_spin": true`, which sets `ROSEMARY_ULOCK_SPINS=10000`.

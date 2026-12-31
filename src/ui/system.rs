@@ -1,12 +1,12 @@
-//! The System tab: Rosemary, Roblox, input, this machine and help. Ginrose
-//! Studio's has its links and folders too.
+//! Settings for Rosemary, Roblox, input, this machine and help: Ginrose's
+//! Controls and sound and System sections, and Ginrose Studio's System tab.
 
 use std::rc::Rc;
 
 use adw::prelude::*;
 
 use super::{
-    Shared, butter_row, button_row, combo_row, group, on_thread, open_path, progress_area,
+    Shared, butter_row, button_row, combo_row, details, group, on_thread, open_path, progress_area,
     rosemary_switch, save, switch_row,
 };
 use crate::config::Config;
@@ -575,22 +575,20 @@ fn verified() -> Result<String, String> {
     }
 }
 
-/// The group, and its row for the controllers, which the window fills in.
-fn input_group(config: &Shared) -> (adw::PreferencesGroup, adw::ActionRow) {
-    let group = group("Input and window", "");
-    let studio = flavor::is_studio();
+/// Which keys do what Command does on a Mac.
+fn control_keys_row(config: &Shared) -> adw::SwitchRow {
     let shared = config.clone();
-    let (title, subtitle) = match studio {
+    let (title, subtitle) = match flavor::is_studio() {
         true => (
             "Control as Command",
             "Ctrl does what Command does on a Mac, as in Studio on Windows",
         ),
         false => (
             "Control for copy and paste",
-            "Ctrl+A/C/V/X/Z act as Command, as the Mac client expects",
+            "Ctrl+A, C, V, X and Z act as Command, as the Mac client expects",
         ),
     };
-    group.add(&switch_row(
+    switch_row(
         title,
         subtitle,
         config.borrow().control_edit_keys,
@@ -598,14 +596,40 @@ fn input_group(config: &Shared) -> (adw::PreferencesGroup, adw::ActionRow) {
             shared.borrow_mut().control_edit_keys = on;
             save(&shared);
         },
-    ));
+    )
+}
+
+/// The row that names the controllers, which the window fills in.
+fn controllers_row() -> adw::ActionRow {
+    adw::ActionRow::builder().title("Controllers").build()
+}
+
+/// The groups of Ginrose's Controls and sound section, and the row for the
+/// controllers.
+pub fn controls(config: &Shared) -> (Vec<adw::PreferencesGroup>, adw::ActionRow) {
+    let keyboard = group("Keyboard", "");
+    keyboard.add(&control_keys_row(config));
+    keyboard.add(&rosemary_switch(config, 7));
+    let mouse = group("Mouse", "");
+    mouse.add(&rosemary_switch(config, 1));
+    mouse.add(&rosemary_switch(config, 2));
+    let devices = group("Devices", "");
+    let controllers = controllers_row();
+    devices.add(&controllers);
+    devices.add(&microphone_row(config));
+    (vec![keyboard, mouse, devices], controllers)
+}
+
+/// Ginrose Studio's, in one group. In Studio Control-click adds to a
+/// selection, as Command-click on a Mac, so that has no switch.
+fn studio_input_group(config: &Shared) -> (adw::PreferencesGroup, adw::ActionRow) {
+    let group = group("Input and window", "");
+    group.add(&control_keys_row(config));
     group.add(&microphone_row(config));
-    // In Studio Control-click adds to a selection, as Command-click on a Mac.
-    let first = if studio { 2 } else { 1 };
-    for index in (first..4).chain([7, 8]) {
+    for index in [2, 3, 7, 8] {
         group.add(&rosemary_switch(config, index));
     }
-    let controllers = adw::ActionRow::builder().title("Controllers").build();
+    let controllers = controllers_row();
     group.add(&controllers);
     (group, controllers)
 }
@@ -625,22 +649,28 @@ fn microphone_row(config: &Shared) -> adw::ComboRow {
     let items: Vec<&str> = items.iter().map(String::as_str).collect();
     let selected = names.iter().position(|name| *name == saved).unwrap_or(0) as u32;
     let shared = config.clone();
-    combo_row(
+    let row = combo_row(
         "Microphone",
-        "For a default that Roblox does not find, such as a noise filter: choose the microphone the filter reads from. ginrose-rosemary built after December 12, 2026 only",
+        "For a default that Roblox does not find",
         &items,
         selected,
         move |i| {
             shared.borrow_mut().microphone = names[i as usize].clone();
             save(&shared);
         },
-    )
+    );
+    details(
+        &row,
+        "Such as a noise filter: choose the microphone the filter reads from. Needs \
+         ginrose-rosemary built after December 12, 2026.",
+    );
+    row
 }
 
-fn machine_group(config: &Shared) -> adw::PreferencesGroup {
-    let group = group("This machine", "");
+/// Only outside the Flatpak, which cannot reach the wallpaper.
+fn wallpaper_row(config: &Shared) -> adw::SwitchRow {
     let shared = config.clone();
-    group.add(&switch_row(
+    switch_row(
         "Pause video wallpaper",
         "Through mpvpaper's pause list",
         config.borrow().pause_wallpaper,
@@ -648,7 +678,17 @@ fn machine_group(config: &Shared) -> adw::PreferencesGroup {
             shared.borrow_mut().pause_wallpaper = on;
             save(&shared);
         },
-    ));
+    )
+}
+
+/// The windows Roblox opens, and the desktop behind them.
+fn desktop_group(config: &Shared) -> adw::PreferencesGroup {
+    let group = group("Windows and desktop", "");
+    group.add(&rosemary_switch(config, 3));
+    group.add(&rosemary_switch(config, 8));
+    if !paths::in_flatpak() {
+        group.add(&wallpaper_row(config));
+    }
     group
 }
 
@@ -714,8 +754,36 @@ fn help_group(
     group
 }
 
-/// Remove this app from the account, after asking. A small button for the
-/// first tab.
+/// The logs and the way out, which Ginrose Studio has on its first tab.
+fn add_logs_and_uninstall(
+    group: &adw::PreferencesGroup,
+    toasts: &adw::ToastOverlay,
+    app: &adw::Application,
+) {
+    let (logs_row, logs) = button_row(
+        "Logs",
+        "What Roblox and Rosemary said on each launch",
+        "Open",
+    );
+    let shown = toasts.clone();
+    logs.connect_clicked(move |button| {
+        let dir = paths::logs_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        open_path(button, &shown, dir, false);
+    });
+    group.add(&logs_row);
+    let uninstall = adw::ActionRow::builder()
+        .title("Uninstall")
+        .subtitle("Asks first, then removes everything Ginrose downloaded or saved")
+        .build();
+    let button = uninstall_button(toasts, app);
+    button.set_valign(gtk::Align::Center);
+    uninstall.add_suffix(&button);
+    group.add(&uninstall);
+}
+
+/// Remove this app from the account, after asking. A small button for Ginrose
+/// Studio's first tab and Ginrose's System section.
 pub fn uninstall_button(toasts: &adw::ToastOverlay, app: &adw::Application) -> gtk::Button {
     let flavor = flavor::current();
     let button = gtk::Button::with_label("Uninstall");
@@ -794,28 +862,43 @@ fn show_last_step(button: &gtk::Button, app: &adw::Application, command: &str) {
     dialog.present(button.root().as_ref());
 }
 
-/// The tab, and its row for the controllers.
-pub fn page(
+/// The groups of Ginrose's System section.
+pub fn groups(
+    config: &Shared,
+    toasts: &adw::ToastOverlay,
+    app: &adw::Application,
+) -> Vec<adw::PreferencesGroup> {
+    let help = help_group(config, toasts, app);
+    add_logs_and_uninstall(&help, toasts, app);
+    vec![
+        launcher_group(toasts, app),
+        roblox_group(config),
+        rosemary_group(config),
+        desktop_group(config),
+        help,
+    ]
+}
+
+/// Ginrose Studio's tab, and its row for the controllers.
+pub fn studio_page(
     config: &Shared,
     toasts: &adw::ToastOverlay,
     app: &adw::Application,
 ) -> (gtk::Widget, adw::ActionRow) {
     let page = adw::PreferencesPage::new();
-    let (input, controllers) = input_group(config);
+    let (input, controllers) = studio_input_group(config);
     page.add(&launcher_group(toasts, app));
     page.add(&rosemary_group(config));
     page.add(&roblox_group(config));
     page.add(&input);
     if !paths::in_flatpak() {
-        page.add(&machine_group(config));
+        let machine = group("This machine", "");
+        machine.add(&wallpaper_row(config));
+        page.add(&machine);
     }
-    if flavor::is_studio() {
-        page.add(&super::integrations::links_group(toasts));
-    }
+    page.add(&super::integrations::links_group(toasts));
     page.add(&help_group(config, toasts, app));
-    if flavor::is_studio() {
-        page.add(&folders_group());
-    }
+    page.add(&folders_group());
     (page.upcast(), controllers)
 }
 

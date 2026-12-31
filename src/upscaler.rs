@@ -67,6 +67,47 @@ pub fn frames(config: &Config) -> Upscaler {
     }
 }
 
+/// What makes frames between those Roblox draws: one of these, or the NVIDIA
+/// driver itself (`smooth_motion`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Generator {
+    Off,
+    Fsr,
+    Dlss,
+    SmoothMotion,
+}
+
+impl Generator {
+    pub fn label(self) -> &'static str {
+        match self {
+            Generator::Off => "Off",
+            Generator::Fsr => "AMD FSR",
+            Generator::Dlss => "NVIDIA DLSS",
+            Generator::SmoothMotion => "NVIDIA Smooth Motion",
+        }
+    }
+}
+
+/// The one the player picked, in the order a launch tries them: settings from
+/// before there was one choice may have several on.
+pub fn generator(config: &Config, dlss_installed: bool) -> Generator {
+    if config.fsr_frame_generation {
+        Generator::Fsr
+    } else if config.dlss_frame_generation && dlss_installed {
+        Generator::Dlss
+    } else if config.smooth_motion {
+        Generator::SmoothMotion
+    } else {
+        Generator::Off
+    }
+}
+
+pub fn pick_generator(config: &mut Config, generator: Generator) {
+    config.fsr_frame_generation = generator == Generator::Fsr;
+    config.dlss_frame_generation = generator == Generator::Dlss;
+    config.smooth_motion = generator == Generator::SmoothMotion;
+}
+
 /// How the scene is drawn, by the names AMD and NVIDIA share.
 pub struct Mode {
     /// What Rosemary and the config call it.
@@ -186,6 +227,30 @@ mod tests {
             assert_eq!(picked(&config), upscaler);
             assert!(!(config.dlss_picture && config.fsr_picture));
         }
+    }
+
+    #[test]
+    fn only_one_makes_frames() {
+        use Generator::*;
+        let mut config = Config::default();
+        assert_eq!(generator(&config, true), Off);
+        for picked in [Dlss, SmoothMotion, Fsr, Off] {
+            pick_generator(&mut config, picked);
+            assert_eq!(generator(&config, true), picked);
+        }
+    }
+
+    #[test]
+    fn several_generators_left_on_show_the_one_that_runs() {
+        let mut config = Config {
+            smooth_motion: true,
+            dlss_frame_generation: true,
+            ..Config::default()
+        };
+        assert_eq!(generator(&config, false), Generator::SmoothMotion);
+        assert_eq!(generator(&config, true), Generator::Dlss);
+        config.fsr_frame_generation = true;
+        assert_eq!(generator(&config, true), Generator::Fsr);
     }
 
     #[test]

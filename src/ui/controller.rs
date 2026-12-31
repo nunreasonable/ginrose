@@ -123,9 +123,9 @@ fn read(reading: &Rc<RefCell<Reading>>, row: adw::ActionRow, act: Rc<dyn Fn(Acti
     });
 }
 
-/// Do what a press asks for in `window`, whose tabs are `stack`. `play` is
+/// Do what a press asks for in `window`, whose sections are `stack`. `play` is
 /// for the Start button.
-pub fn act(window: &gtk::Window, stack: &adw::ViewStack, play: &dyn Fn(), action: Action) {
+pub fn act(window: &gtk::Window, stack: &gtk::Stack, play: &dyn Fn(), action: Action) {
     // The focus ring is hidden until the keyboard is used, and this is the
     // same kind of use.
     window.set_focus_visible(true);
@@ -237,7 +237,7 @@ fn back(window: &gtk::Window) {
     }
 }
 
-fn tab(window: &gtk::Window, stack: &adw::ViewStack, by: i32) {
+fn tab(window: &gtk::Window, stack: &gtk::Stack, by: i32) {
     if is_covered(window) {
         return;
     }

@@ -28,7 +28,7 @@ pub fn main_window(app: &adw::Application) {
     let config: Shared = Rc::new(RefCell::new(Config::load()));
     let toasts = adw::ToastOverlay::new();
     let stack = adw::ViewStack::new();
-    let (system_page, controllers) = crate::ui::system::page(&config, &toasts, app);
+    let (system_page, controllers) = crate::ui::system::studio_page(&config, &toasts, app);
     let tabs: [(gtk::Widget, &str, &str, &str); 4] = [
         (
             studio_page(&config, &toasts, app),
@@ -37,7 +37,7 @@ pub fn main_window(app: &adw::Application) {
             "media-playback-start-symbolic",
         ),
         (
-            crate::ui::graphics::page(&config),
+            crate::ui::graphics::studio_page(&config),
             "graphics",
             "Graphics",
             "video-display-symbolic",

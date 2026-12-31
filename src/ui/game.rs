@@ -1,5 +1,5 @@
-//! The Game tab: FastFlags, per-game profiles and the asset overlay, each a
-//! page of its own.
+//! The groups of the Games and files section: per-game profiles, FastFlags
+//! and the asset overlay.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -10,27 +10,16 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use serde_json::Value;
 
-use super::{Shared, combo_row, save, switch_row};
+use super::{Shared, combo_row, details, save, switch_row};
 use crate::config::Profile;
 use crate::{flags, integrity, overlay, paths, roblox};
 
-pub fn page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
-    let flags = adw::PreferencesPage::new();
-    flags.add(&flags_group(config, toasts));
-    let stack = gtk::Stack::new();
-    stack.set_vexpand(true);
-    stack.add_titled(&flags, Some("flags"), "FastFlags");
-    stack.add_titled(&profiles_page(config, toasts), Some("profiles"), "Profiles");
-    stack.add_titled(&mods_page(config, toasts), Some("overlay"), "Asset overlay");
-    let switcher = gtk::StackSwitcher::builder()
-        .stack(&stack)
-        .halign(gtk::Align::Center)
-        .margin_top(12)
-        .build();
-    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    column.append(&switcher);
-    column.append(&stack);
-    column.upcast()
+pub fn groups(config: &Shared, toasts: &adw::ToastOverlay) -> Vec<adw::PreferencesGroup> {
+    vec![
+        profiles_group(config, toasts),
+        flags_group(config, toasts),
+        files_group(config, toasts),
+    ]
 }
 
 /// One row per allowlisted flag: a switch that puts it in the file, and for a
@@ -127,9 +116,8 @@ fn flags_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::PreferencesG
     group
 }
 
-fn profiles_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
-    let page = adw::PreferencesPage::new();
-    let add_group = adw::PreferencesGroup::builder()
+fn profiles_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
+    let list = adw::PreferencesGroup::builder()
         .title("Per-game profiles")
         .description("Applied when a link names the game. Joining through a friend has no game in the link, so it uses the defaults.")
         .build();
@@ -137,10 +125,7 @@ fn profiles_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
         .title("Game link or place ID")
         .show_apply_button(true)
         .build();
-    add_group.add(&entry);
-    page.add(&add_group);
-    let list = adw::PreferencesGroup::new();
-    page.add(&list);
+    list.add(&entry);
     let rows: Rc<RefCell<Vec<gtk::Widget>>> = Rc::default();
     let refresh: Rc<dyn Fn()> = {
         let config = config.clone();
@@ -196,21 +181,20 @@ fn profiles_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
             Err(_) => glib::ControlFlow::Break,
         });
     });
-    page.upcast()
+    list
 }
 
 /// The asset overlay: a switch, the folder, and what the last check found.
-fn mods_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
-    let page = adw::PreferencesPage::new();
+fn files_group(config: &Shared, toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
-        .title("Asset overlay")
-        .description("Replace Roblox's skybox, cursors, interface images, fonts and three interface sounds with your own. Put the files in the folder with the same paths as in Roblox's Contents/Resources. Ginrose checks every file before each launch and leaves out what it does not fully understand. Meshes, shaders, scripts, settings, effect and terrain textures and game sounds are never replaced. Changes that give you an advantage can get your account banned by Roblox.")
+        .title("Your own files")
+        .description("Replaces Roblox's skybox, cursors, interface images, fonts and three interface sounds. Ginrose checks every file before each launch and leaves out what it does not fully understand.")
         .build();
     let enabled = {
         let on = config.borrow().overlay_enabled;
         let config = config.clone();
         switch_row(
-            "Use the asset overlay",
+            "Use my files",
             "Off: Roblox runs exactly as it was signed",
             on,
             move |on| {
@@ -219,6 +203,12 @@ fn mods_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
             },
         )
     };
+    details(
+        &enabled,
+        "Put the files in the folder with the same paths as in Roblox's Contents/Resources. \
+         Meshes, shaders, scripts, settings, effect and terrain textures and game sounds are \
+         never replaced. Changes that give you an advantage can get your account banned by Roblox.",
+    );
     group.add(&enabled);
     let folder = adw::ActionRow::builder()
         .title("Folder")
@@ -237,10 +227,9 @@ fn mods_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
         .build();
     check_row.add_suffix(&check);
     group.add(&check_row);
-    page.add(&group);
 
-    let list = adw::PreferencesGroup::builder().title("Files").build();
-    page.add(&list);
+    let list = adw::ExpanderRow::builder().title("Files found").build();
+    group.add(&list);
     let rows: Rc<RefCell<Vec<adw::ActionRow>>> = Rc::default();
     let show: Rc<dyn Fn(&overlay::Manifest)> = {
         let (list, rows) = (list.clone(), rows.clone());
@@ -263,16 +252,18 @@ fn mods_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
                     .use_markup(false)
                     .subtitle_selectable(true)
                     .build();
-                list.add(&row);
+                list.add_row(&row);
                 rows.borrow_mut().push(row);
             }
-            if rows.borrow().is_empty() {
-                let row = adw::ActionRow::builder()
-                    .title("No files checked yet")
-                    .build();
-                list.add(&row);
-                rows.borrow_mut().push(row);
-            }
+            list.set_enable_expansion(!rows.borrow().is_empty());
+            list.set_subtitle(&match rows.borrow().is_empty() {
+                true => "No files checked yet".to_string(),
+                false => format!(
+                    "{} accepted, {} refused",
+                    manifest.accepted.len(),
+                    manifest.refused.len()
+                ),
+            });
         })
     };
     show(&overlay::Manifest::load());
@@ -333,7 +324,7 @@ fn mods_page(config: &Shared, toasts: &adw::ToastOverlay) -> gtk::Widget {
             }
         });
     });
-    page.upcast()
+    group
 }
 
 fn game_name(place_id: u64) -> Option<String> {

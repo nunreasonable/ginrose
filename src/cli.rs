@@ -177,7 +177,7 @@ fn cli_overlay() -> ExitCode {
         println!("refused:  {path}: {reason}");
     }
     if !config::Config::load().overlay_enabled {
-        println!("note:     the overlay is off; turn it on in Game, Asset overlay");
+        println!("note:     the overlay is off; turn it on in Games and files, Your own files");
     }
     if manifest.refused.is_empty() {
         ExitCode::SUCCESS

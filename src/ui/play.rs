@@ -1,4 +1,4 @@
-//! The Play tab: what is installed, the button that starts Roblox and stops
+//! The Play section: what is installed, the button that starts Roblox and stops
 //! it, and what would get in the way.
 
 use std::cell::{Cell, RefCell};
@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 
-use super::{Message, Shared, open_path, receive, start, system};
+use super::{Message, Shared, open_path, receive, start, theme};
 use crate::config::Config;
 use crate::{launch, machine, paths, roblox, rosemary};
 
@@ -45,7 +45,7 @@ fn show(button: &gtk::Button, state: State) {
     }
 }
 
-/// The tab, and what starts Roblox as its button does, unless one runs.
+/// The page, and what starts Roblox as its button does, unless one runs.
 pub fn page(
     config: &Shared,
     toasts: &adw::ToastOverlay,
@@ -71,11 +71,10 @@ pub fn page(
     column.append(&progress);
     column.append(&banners);
     column.append(&logs);
-    column.append(&system::uninstall_button(toasts, app));
     status.set_child(Some(&column));
     let state = Rc::new(Cell::new(State::Idle));
 
-    // Each time the tab is shown: what is installed now, whether a Roblox
+    // Each time the page is shown: what is installed now, whether a Roblox
     // started elsewhere is running, and the warnings for the settings as
     // they are now.
     {
@@ -204,5 +203,12 @@ pub fn page(
             },
         );
     });
-    (super::theme::with_background(&status), play)
+    status.set_vexpand(true);
+    let footer = theme::footer(true);
+    footer.set_vexpand(false);
+    footer.set_margin_top(0);
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.append(&status);
+    page.append(&footer);
+    (theme::with_background(&page), play)
 }

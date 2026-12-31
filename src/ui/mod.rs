@@ -14,7 +14,11 @@ pub mod controller;
 mod game;
 pub mod graphics;
 pub mod integrations;
+mod page;
 mod play;
+mod rail;
+mod search;
+mod shell;
 pub mod system;
 pub mod theme;
 
@@ -278,129 +282,169 @@ pub fn save(config: &Shared) {
     let _ = config.borrow().save();
 }
 
-/// The launcher, with a tab for each subject.
 pub fn main_window(app: &adw::Application) {
     let config: Shared = Rc::new(RefCell::new(Config::load()));
     let toasts = adw::ToastOverlay::new();
-    let stack = adw::ViewStack::new();
-    let (play_page, play) = play::page(&config, &toasts, app);
-    let (system_page, controllers) = system::page(&config, &toasts, app);
-    let tabs: [(gtk::Widget, &str, &str, &str); 5] = [
-        (play_page, "play", "Play", "media-playback-start-symbolic"),
-        (
-            graphics::page(&config),
-            "graphics",
-            "Graphics",
-            "video-display-symbolic",
-        ),
-        (
-            game::page(&config, &toasts),
-            "game",
-            "Game",
-            "input-gaming-symbolic",
-        ),
-        (
-            integrations::page(&config, &toasts),
-            "integrations",
-            "Integrations",
-            "network-workgroup-symbolic",
-        ),
-        (system_page, "system", "System", "emblem-system-symbolic"),
-    ];
-    for (page, name, title, icon) in &tabs {
-        stack.add_titled_with_icon(page, Some(name), title, icon);
-    }
-    let switcher = adw::ViewSwitcher::builder()
-        .stack(&stack)
-        .policy(adw::ViewSwitcherPolicy::Wide)
-        .build();
-    let header = adw::HeaderBar::new();
-    header.set_title_widget(Some(&switcher));
-    toasts.set_child(Some(&stack));
-    let view = adw::ToolbarView::new();
-    view.add_top_bar(&header);
-    if flavor::is_arthemis() {
-        let banner = adw::Banner::new(
-            "Ginrose Arthemis runs unstable test builds. NOT RECOMMENDED FOR USE: for playing, use Ginrose",
-        );
-        banner.set_revealed(true);
-        view.add_top_bar(&banner);
-    }
-    view.set_content(Some(&toasts));
+    shell::window(app, &config, &toasts).present();
     system::offer_update(&config, &toasts);
-    let window = adw::ApplicationWindow::builder()
-        .application(app)
-        .title(flavor::current().name())
-        .default_width(760)
-        .default_height(680)
-        .content(&view)
-        .build();
-    window.add_css_class(theme::MAIN);
-    {
-        let of = window.downgrade();
-        controller::follow(&window, &controllers, move |action| {
-            if let Some(window) = of.upgrade() {
-                controller::act(window.upcast_ref(), &stack, &play, action);
-            }
-        });
-    }
-    window.present();
 }
 
-/// The switches' titles and subtitles, in the order of
-/// [`crate::config::SWITCHES`]; the setup shows them too.
-pub const SWITCH_TEXT: [(&str, &str); crate::config::SWITCHES.len()] = [
+/// The switches' titles, subtitles and what is behind "Details", in the order
+/// of [`crate::config::SWITCHES`]; the setup shows the first two too.
+pub const SWITCH_TEXT: [(&str, &str, &str); crate::config::SWITCHES.len()] = [
     (
-        "Wait longer before sleeping (recommended)",
-        "More frames in games that run far above the refresh rate, for a little more CPU. ginrose-rosemary built after December 3, 2026 only",
+        "Wait longer before sleeping",
+        "Recommended: more frames in games far above the refresh rate",
+        "For a little more CPU use. Needs ginrose-rosemary built after December 3, 2026.",
     ),
     (
         "Control-click is a left click",
-        "For games where Control crouches. Otherwise a left click made while holding Control is a right click, as on a Mac",
+        "For games where Control crouches",
+        "Otherwise a left click made while holding Control is a right click, as on a Mac.",
     ),
     (
         "Keep the pointer in the window",
         "The pointer cannot leave the window that has focus",
+        "",
     ),
     (
         "Desktop's title bar",
-        "The desktop draws the window's title bar, instead of Rosemary's Mac-style one",
+        "Instead of Rosemary's Mac-style one",
+        "",
     ),
     (
-        "Translate Metal on its own thread (experimental)",
-        "ginrose-rosemary only. Takes the work off the game's thread. Built after December 11, 2026 it ran a busy game about 10% faster; older builds slowed most games down. Compare before keeping it",
+        "Translate Metal on its own thread",
+        "Experimental: compare before keeping it",
+        "Takes the work off the game's thread. Built after December 11, 2026, ginrose-rosemary \
+         ran a busy game about 10% faster with it; older builds slowed most games down.",
     ),
     (
         "Keep the game on the performance cores",
-        "For CPUs with performance and efficiency cores, such as Intel's 12th generation and later. ginrose-rosemary built after December 8, 2026 only",
+        "For CPUs with performance and efficiency cores",
+        "Such as Intel's 12th generation and later. Needs ginrose-rosemary built after \
+         December 8, 2026.",
     ),
     (
         "Faster shader math",
-        "Trades a little floating point precision in shaders for speed; most games look the same. Turn it off before reporting a drawing bug",
+        "A little less precise; most games look the same",
+        "Trades floating point precision in shaders for speed. Turn it off before reporting a \
+         drawing bug.",
     ),
     (
         "Symbol keys follow the keyboard layout",
-        "The key that types / opens the chat, as ABNT2's beside Right Shift. Off, keys go by their place, as on a Mac: on ABNT2 that is ;. ginrose-rosemary built after December 9, 2026 only",
+        "The key that types / opens the chat",
+        "Off, keys go by their place, as on a Mac: on ABNT2 that is the ; key. Needs \
+         ginrose-rosemary built after December 9, 2026.",
     ),
     (
         "More stack for web windows",
-        "Opens each web window, such as a sign-in page, with more room for its GPU setup. For a web window that crashes as it opens. ginrose-rosemary built after December 11, 2026 only",
+        "For a web window that crashes as it opens",
+        "Such as a sign-in page: it gets more room for its GPU setup. Needs ginrose-rosemary \
+         built after December 11, 2026.",
     ),
     (
-        "Fewer retains on the Metal thread (experimental)",
-        "With Metal on its own thread, skips retaining what a draw names again. Halves that work but has not made a game faster yet. ginrose-rosemary built after December 11, 2026 only",
+        "Fewer retains on the Metal thread",
+        "Experimental: has not made a game faster yet",
+        "With Metal on its own thread, skips retaining what a draw names again. Needs \
+         ginrose-rosemary built after December 11, 2026.",
     ),
 ];
 
 /// The switch for one of [`crate::config::SWITCHES`].
 pub fn rosemary_switch(config: &Shared, index: usize) -> adw::SwitchRow {
-    let (title, subtitle) = SWITCH_TEXT[index];
+    let (title, subtitle, more) = SWITCH_TEXT[index];
     let active = config.borrow().switches()[index];
     let config = config.clone();
-    switch_row(title, subtitle, active, move |on| {
+    let row = switch_row(title, subtitle, active, move |on| {
         *config.borrow_mut().switches_mut()[index] = on;
         save(&config);
-    })
+    });
+    if !more.is_empty() {
+        details(&row, more);
+    }
+    row
+}
+
+/// Keep `more` behind a "Details" link after the row's subtitle.
+pub fn details(row: &impl IsA<adw::ActionRow>, more: &str) {
+    let row = row.upcast_ref::<adw::ActionRow>();
+    let short = row.subtitle().unwrap_or_default();
+    // libadwaita has no call for the subtitle's label. Without it, no link.
+    let label = search::inside::<gtk::Label>(row.upcast_ref(), &|l| l.has_css_class("subtitle"));
+    let Some(label) = label else {
+        row.set_subtitle(&format!("{short}. {more}"));
+        return;
+    };
+    // A list's row takes its text as it is unless told otherwise.
+    row.set_use_markup(true);
+    let closed = format!("{short} <a href=\"details\">Details</a>");
+    let open = format!("{short}\n{more} <a href=\"details\">Less</a>");
+    row.set_subtitle(&closed);
+    let row = row.downgrade();
+    label.connect_activate_link(move |_, _| {
+        if let Some(row) = row.upgrade() {
+            row.set_subtitle(match row.subtitle().is_some_and(|text| text == closed) {
+                true => &open,
+                false => &closed,
+            });
+        }
+        glib::Propagation::Stop
+    });
+}
+
+/// A short remark beside a group's title.
+pub fn tag(text: &str) -> gtk::Label {
+    let tag = gtk::Label::new(Some(text));
+    tag.set_valign(gtk::Align::Start);
+    tag.add_css_class("ginrose-tag");
+    tag
+}
+
+/// Where on the screen something goes: a small screen with a button for each
+/// of [`crate::region::POSITIONS`], which `selected` and `set` index.
+pub fn position_row(title: &str, selected: u32, set: impl Fn(u32) + 'static) -> adw::ActionRow {
+    /// The positions as they are on a screen, by row and column.
+    const LAID_OUT: [[&str; 3]; 2] = [
+        ["top-left", "top", "top-right"],
+        ["bottom-left", "bottom", "bottom-right"],
+    ];
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle("Pick a place on the screen")
+        .build();
+    let screen = gtk::Grid::builder()
+        .row_spacing(4)
+        .column_spacing(4)
+        .valign(gtk::Align::Center)
+        .margin_top(8)
+        .margin_bottom(8)
+        .build();
+    screen.add_css_class("ginrose-screen");
+    let set = Rc::new(set);
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (y, line) in LAID_OUT.iter().enumerate() {
+        for (x, id) in line.iter().enumerate() {
+            let positions = &crate::region::POSITIONS;
+            let Some(index) = positions.iter().position(|(name, _)| name == id) else {
+                continue;
+            };
+            let label = positions[index].1;
+            let place = gtk::ToggleButton::builder().tooltip_text(label).build();
+            place.update_property(&[gtk::accessible::Property::Label(label)]);
+            place.set_group(first.as_ref());
+            place.set_active(index as u32 == selected);
+            let set = set.clone();
+            place.connect_toggled(move |place| {
+                if place.is_active() {
+                    set(index as u32);
+                }
+            });
+            screen.attach(&place, x as i32, y as i32, 1, 1);
+            first.get_or_insert(place);
+        }
+    }
+    row.add_suffix(&screen);
+    row
 }
 
 /// A preferences group with a title.
@@ -431,6 +475,8 @@ pub fn progress_area() -> (gtk::Box, gtk::ProgressBar, gtk::Label) {
     line.add_css_class("dim-label");
     line.set_wrap(true);
     line.set_selectable(true);
+    line.set_visible(false);
+    line.connect_label_notify(|line| line.set_visible(!line.text().is_empty()));
     let area = gtk::Box::new(gtk::Orientation::Vertical, 6);
     area.set_margin_top(6);
     area.append(&bar);
