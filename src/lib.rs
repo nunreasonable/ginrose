@@ -35,6 +35,7 @@ mod ui;
 mod uninstall;
 mod update;
 mod upscaler;
+mod vr;
 
 pub use flavor::Flavor;
 

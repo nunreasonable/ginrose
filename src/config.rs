@@ -98,6 +98,12 @@ pub struct Config {
     /// Frames shown for each one Roblox draws with it: 2, 3 or 4
     /// (`dlss::FRAMES`).
     pub dlss_frames: u32,
+    /// Show Roblox on a screen in a VR headset too (`vr`).
+    pub vr_screen: bool,
+    /// How wide it is, in metres: one of `vr::WIDTHS`.
+    pub vr_width: u32,
+    /// How deep, in percent: one of `vr::DEPTHS`.
+    pub vr_depth: u32,
     /// Where: one of `hud::POSITIONS`.
     pub perf_hud_position: String,
     /// The first-run setup has been through to the end.
@@ -159,6 +165,9 @@ impl Config {
             fsr_picture: false,
             dlss_mode: "native".into(),
             dlss_frames: 2,
+            vr_screen: false,
+            vr_width: crate::vr::DEFAULT_WIDTH,
+            vr_depth: crate::vr::DEFAULT_DEPTH,
             perf_hud_position: crate::hud::DEFAULT_POSITION.to_string(),
             setup_done: false,
             overlay_enabled: false,

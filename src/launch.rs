@@ -294,6 +294,7 @@ fn environment(config: &Config, command: &mut Command) {
     crate::dlss::environment(config, command);
     crate::upscaler::environment(config, command);
     crate::smooth_motion::environment(config, command);
+    crate::vr::environment(config, command);
     if paths::in_flatpak() {
         // Matches the client entry the package exports, for the window's icon.
         command.env("SDL_APP_ID", flavor::current().client_id());

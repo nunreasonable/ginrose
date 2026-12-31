@@ -104,7 +104,7 @@ pub fn mode(config: &Config) -> usize {
 
 /// Where Roblox keeps each frame's camera: `Globals.ViewProjection`, a
 /// world-to-clip float4x4 stored by rows at the start of vertex buffer 0.
-const ROBLOX_CAMERA: &str = "vertex:0:0:rows";
+pub const ROBLOX_CAMERA: &str = "vertex:0:0:rows";
 
 /// Where Roblox keeps the share of its scene textures it draws on, which
 /// water and glass read the scene behind them by: a float2 in the same

@@ -41,6 +41,9 @@ fn system(lines: &mut Vec<String>) {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
     lines.push(format!("desktop:  {desktop} ({session})"));
+    if flavor != Flavor::Studio {
+        lines.push(format!("openxr:   {}", crate::vr::describe()));
+    }
     if paths::in_flatpak() {
         lines.push("flatpak:  yes".into());
     }
@@ -132,7 +135,7 @@ fn settings(config: &Config, lines: &mut Vec<String>) {
         }
     ));
     lines.push(format!(
-        "options:  gamemode {}, mangohud {}, control keys {}, auto update {}, overlay {}, discord {}, region {}, performance panel {}",
+        "options:  gamemode {}, mangohud {}, control keys {}, auto update {}, overlay {}, discord {}, region {}, performance panel {}, VR screen {}",
         on_off(config.gamemode),
         on_off(config.mangohud),
         on_off(config.control_edit_keys),
@@ -141,6 +144,7 @@ fn settings(config: &Config, lines: &mut Vec<String>) {
         on_off(config.discord.enabled),
         on_off(config.region_badge),
         on_off(config.perf_hud),
+        on_off(config.vr_screen),
     ));
     let switches: Vec<&str> = SWITCHES
         .iter()

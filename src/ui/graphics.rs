@@ -13,6 +13,7 @@ use super::{
 };
 use crate::config::Config;
 use crate::upscaler::{self, Upscaler};
+use crate::vr;
 use crate::{dlss, flavor, gpu, smooth_motion};
 
 /// A frame pacing choice: the name, whether VSync is on, and Rosemary's
@@ -154,6 +155,7 @@ pub fn page(config: &Shared) -> gtk::Widget {
         for group in upscaling_groups(config) {
             page.add(&group);
         }
+        page.add(&vr_group(config));
     }
     page.upcast()
 }
@@ -234,6 +236,74 @@ fn smooth_motion_group(config: &Shared) -> adw::PreferencesGroup {
         move |on| {
             shared.borrow_mut().smooth_motion = on;
             save(&shared);
+        },
+    ));
+    group
+}
+
+/// Roblox on a screen in a VR headset.
+fn vr_group(config: &Shared) -> adw::PreferencesGroup {
+    let group = group(
+        "VR screen (experimental)",
+        "Shows Roblox on a big screen in a VR headset too, with depth. It is not Roblox's own VR: \
+         you play with the mouse, keyboard or controller, and games do not see the headset. Not \
+         tested on a real headset yet, so please tell us how it goes",
+    );
+    if crate::paths::in_flatpak() {
+        let row = adw::ActionRow::new();
+        row.set_title("Not in the Flatpak");
+        row.set_subtitle("The Flatpak has no OpenXR loader; the other packages use your system's");
+        group.add(&row);
+        return group;
+    }
+    let needs = match vr::loader() {
+        true => "Start WiVRn, Monado or SteamVR before Roblox",
+        false => {
+            "Needs the OpenXR loader, which is not installed: libopenxr-loader1 on Debian and \
+             Ubuntu, openxr-libs on Fedora, openxr on Arch"
+        }
+    };
+    let shared = config.clone();
+    group.add(&switch_row(
+        "Show Roblox in the headset",
+        needs,
+        config.borrow().vr_screen,
+        move |on| {
+            shared.borrow_mut().vr_screen = on;
+            save(&shared);
+        },
+    ));
+    let labels = vr::WIDTHS.map(|width| format!("{width} m"));
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let picked = config.borrow().vr_width;
+    let picked = vr::WIDTHS.iter().position(|&width| width == picked);
+    let shared = config.clone();
+    group.add(&combo_row(
+        "Screen width",
+        "The screen is 3 m away",
+        &labels,
+        picked.unwrap_or(1) as u32,
+        move |at| {
+            if let Some(&width) = vr::WIDTHS.get(at as usize) {
+                shared.borrow_mut().vr_width = width;
+                save(&shared);
+            }
+        },
+    ));
+    let labels = vr::DEPTHS.map(|(_, label)| label);
+    let picked = config.borrow().vr_depth;
+    let picked = vr::DEPTHS.iter().position(|&(depth, _)| depth == picked);
+    let shared = config.clone();
+    group.add(&combo_row(
+        "Depth",
+        "Pick a lower one if your eyes get tired",
+        &labels,
+        picked.unwrap_or(2) as u32,
+        move |at| {
+            if let Some(&(depth, _)) = vr::DEPTHS.get(at as usize) {
+                shared.borrow_mut().vr_depth = depth;
+                save(&shared);
+            }
         },
     ));
     group
