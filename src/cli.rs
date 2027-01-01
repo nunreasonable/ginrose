@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::process::ExitCode;
 
 use crate::flavor::{self, Flavor};
@@ -195,7 +196,10 @@ pub fn main() -> ExitCode {
     paths::program();
     let code = run();
     crate::update::restart_if_asked();
-    code
+    // No exit handlers: NVIDIA's driver may still be compiling a shader for a
+    // window just closed, and crashes when its own handler ends under it.
+    let _ = std::io::stdout().flush();
+    unsafe { libc::_exit(i32::from(code != ExitCode::SUCCESS)) }
 }
 
 fn run() -> ExitCode {
