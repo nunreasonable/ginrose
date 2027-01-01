@@ -7,7 +7,7 @@
 %global debug_package %{nil}
 
 Name:           ginrose
-Version:        26.1.6.0
+Version:        27.2.0.0
 Release:        1%{?dist}
 Summary:        Roblox launcher for Linux, built around Rosemary
 # Ginrose is GPL-3.0-or-later; the rest are the statically linked crates'.
@@ -101,6 +101,14 @@ rm -r %{buildroot}%{_datadir}/licenses
 %{_datadir}/metainfo/me.daeese.apps.ginrose.studio.metainfo.xml
 
 %changelog
+* Sat Jan 02 2027 nunreasonable <rafaelpasquarella@gmail.com> - 27.2.0.0-1
+- A new launcher window, with a side bar and a search for the settings
+- AMD FSR upscaling and frame generation
+- Keep memory from climbing by gigabytes in long sessions
+- Record the microphone whole with PipeWire's larger blocks
+- Show the game on a 3D screen in a VR headset, experimental
+- Do not crash as a window closes where the desktop takes window icons
+
 * Sun Dec 27 2026 nunreasonable <rafaelpasquarella@gmail.com> - 26.1.6.0-1
 - An update button for the launcher, for installs that no package owns
 - Game controllers: the launcher works with one, and Roblox vibrates it
