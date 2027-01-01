@@ -15,6 +15,8 @@ use super::theme;
 /// The column the stem and the icons are in.
 const COLUMN: i32 = 68;
 const ROW: i32 = 56;
+/// What a section's button leaves free at its sides, and above and below it.
+const INSET: (i32, i32) = (8, 3);
 /// The side of the square the icons are drawn on.
 const ICON: f64 = 20.0;
 /// How far the stem stays from the middle of an icon.
@@ -72,14 +74,19 @@ fn node(entry: &Entry) -> Node {
     let name = gtk::Label::new(Some(entry.name));
     name.set_xalign(0.0);
     name.set_width_request(160);
+    name.set_margin_start(INSET.0);
     let name_shown = revealer(&name, gtk::RevealerTransitionType::SlideRight);
     let space = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    space.set_size_request(COLUMN, ROW);
+    space.set_size_request(COLUMN - 2 * INSET.0, ROW - 2 * INSET.1);
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     content.append(&space);
     content.append(&name_shown);
     let button = gtk::Button::builder().child(&content).build();
     button.add_css_class("flat");
+    button.set_margin_start(INSET.0);
+    button.set_margin_end(INSET.0);
+    button.set_margin_top(INSET.1);
+    button.set_margin_bottom(INSET.1);
     button.update_property(&[gtk::accessible::Property::Label(entry.name)]);
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     column.set_margin_start(BRANCH as i32 + 2);
@@ -96,7 +103,8 @@ fn node(entry: &Entry) -> Node {
             button
         })
         .collect();
-    let groups_shown = revealer(&column, gtk::RevealerTransitionType::SlideDown);
+    // This one shows the first group first; SlideDown starts at the last.
+    let groups_shown = revealer(&column, gtk::RevealerTransitionType::SlideUp);
     let groups_wide = revealer(&groups_shown, gtk::RevealerTransitionType::SlideRight);
     Node {
         button,
@@ -277,7 +285,7 @@ impl Rail {
             let _ = cr.restore();
         }
         if self.wide.get() {
-            self.draw_branches(cr, goal, &colors);
+            self.draw_branches(cr, &colors);
         }
         for (i, (node, &y)) in self.nodes.iter().zip(&middles).enumerate() {
             let hinted = self.hint.get() == Some(i);
@@ -307,14 +315,16 @@ impl Rail {
     }
 
     /// From the stem to the name of each group of the open section.
-    fn draw_branches(&self, cr: &Context, section: f64, colors: &theme::RailColors) {
+    fn draw_branches(&self, cr: &Context, colors: &theme::RailColors) {
+        let node = &self.nodes[self.open.get()];
+        let Some(shown) = node.groups_shown.compute_bounds(&self.drawing) else {
+            return;
+        };
+        let end = f64::from(shown.y() + shown.height());
         cr.set_line_width(1.4);
-        for (i, group) in self.nodes[self.open.get()].groups.iter().enumerate() {
-            // One still under the section's own row is not showing yet.
-            let Some(y) = self
-                .middle(group)
-                .filter(|y| *y > section + f64::from(ROW) / 2.0)
-            else {
+        for (i, group) in node.groups.iter().enumerate() {
+            // The names appear from the first to the last.
+            let Some(y) = self.middle(group).filter(|y| *y < end) else {
                 continue;
             };
             cr.set_source_color(match i == self.group.get() {

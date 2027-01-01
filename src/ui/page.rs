@@ -16,6 +16,8 @@ const TRACE_MS: u32 = 2800;
 const NEAR_TOP: f64 = 110.0;
 /// libadwaita's corners for a list of rows.
 const CORNER: f64 = 12.0;
+/// As wide as libadwaita's focus ring, which the line is drawn over.
+const LINE: f64 = 2.0;
 
 pub struct Page {
     pub widget: gtk::Overlay,
@@ -205,29 +207,53 @@ impl Page {
         let at = trace.value();
         let drawn = (at / 0.3).min(1.0);
         let left = ((1.0 - at) / 0.2).min(1.0);
-        let (x, y) = (f64::from(bounds.x()) - 2.0, f64::from(bounds.y()) - 2.0);
-        let (w, h) = (
-            f64::from(bounds.width()) + 4.0,
-            f64::from(bounds.height()) + 4.0,
+        let (x, y) = (
+            f64::from(bounds.x()) + LINE / 2.0,
+            f64::from(bounds.y()) + LINE / 2.0,
         );
+        let (w, h) = (
+            f64::from(bounds.width()) - LINE,
+            f64::from(bounds.height()) - LINE,
+        );
+        let (top, bottom) = traced.as_ref().map_or((0.0, 0.0), corners);
         let quarter = std::f64::consts::FRAC_PI_2;
-        for (i, (x, y)) in [
-            (x + CORNER, y + CORNER),
-            (x + w - CORNER, y + CORNER),
-            (x + w - CORNER, y + h - CORNER),
-            (x + CORNER, y + h - CORNER),
+        for (i, (x, y, radius)) in [
+            (x + top, y + top, top),
+            (x + w - top, y + top, top),
+            (x + w - bottom, y + h - bottom, bottom),
+            (x + bottom, y + h - bottom, bottom),
         ]
         .into_iter()
         .enumerate()
         {
             let start = quarter * (i as f64 + 2.0);
-            cr.arc(x, y, CORNER, start, start + quarter);
+            cr.arc(x, y, radius, start, start + quarter);
         }
         cr.close_path();
         let around = 2.0 * (w + h);
         cr.set_dash(&[around * drawn, around], 0.0);
-        cr.set_line_width(2.0);
+        cr.set_line_width(LINE);
         cr.set_source_color(&theme::rail_colors().bright.with_alpha(left as f32));
         let _ = cr.stroke();
     }
+}
+
+/// The radius of the line's corners at the top of `row` and at its bottom:
+/// only the ends of a list are round.
+fn corners(row: &gtk::Widget) -> (f64, f64) {
+    // The outer list: a row that opens has one of its own.
+    let list = std::iter::successors(row.parent(), |widget| widget.parent())
+        .filter(|widget| widget.is::<gtk::ListBox>())
+        .last();
+    let Some((list, bounds)) = list.and_then(|list| {
+        let bounds = row.compute_bounds(&list)?;
+        Some((list, bounds))
+    }) else {
+        return (0.0, 0.0);
+    };
+    let round = |at_end: bool| if at_end { CORNER - LINE / 2.0 } else { 0.0 };
+    (
+        round(bounds.y() < 1.0),
+        round(bounds.y() + bounds.height() > list.height() as f32 - 1.0),
+    )
 }

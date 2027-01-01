@@ -178,7 +178,14 @@ fn css(theme: &Theme, dark: bool) -> String {
         }}
         .{MAIN} viewswitcher button:hover {{ background-color: alpha({accent}, 0.12); }}
         .{MAIN} viewswitcher button:checked {{ background-color: alpha({accent}, 0.24); }}
+        .{MAIN} .boxed-list row.activatable:hover,
+        .{MAIN} .boxed-list row.activatable.has-open-popup {{
+            background-color: alpha({accent}, 0.07);
+        }}
+        .{MAIN} .boxed-list row.activatable:active {{ background-color: alpha({accent}, 0.16); }}
         .ginrose-rail button {{ padding: 0; font-weight: normal; }}
+        .ginrose-rail button:hover {{ background-color: alpha({accent}, 0.10); }}
+        .ginrose-rail button:active {{ background-color: alpha({accent}, 0.20); }}
         .ginrose-rail button.group {{
             min-height: 30px;
             padding: 0 8px;

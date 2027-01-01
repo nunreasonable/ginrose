@@ -42,6 +42,15 @@ fn pacing_index(choices: &[Pacing], vsync: bool, presentation: &str) -> u32 {
         .unwrap_or(0) as u32
 }
 
+/// A list cuts a long name before the model, and GeForce or Radeon already
+/// says whose card it is.
+fn short_name(name: &str) -> &str {
+    ["NVIDIA ", "AMD "]
+        .iter()
+        .find_map(|maker| name.strip_prefix(maker))
+        .unwrap_or(name)
+}
+
 /// The GPU to draw with: "Automatic", then each one on this machine. A saved
 /// GPU that is not there now stays listed, so it is not lost. `set` gets the
 /// id chosen, empty for "Automatic".
@@ -52,8 +61,8 @@ pub fn gpu_row(saved: &str, set: impl Fn(&str) + 'static) -> adw::ComboRow {
     for gpu in &gpus {
         let twins = gpus.iter().filter(|g| g.name == gpu.name).count();
         items.push(match twins {
-            1 => gpu.name.clone(),
-            _ => format!("{} ({})", gpu.name, gpu.pci),
+            1 => short_name(&gpu.name).to_string(),
+            _ => format!("{} ({})", short_name(&gpu.name), gpu.pci),
         });
         ids.push(gpu.id.clone());
     }
