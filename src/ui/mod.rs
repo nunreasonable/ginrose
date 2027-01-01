@@ -103,6 +103,15 @@ pub fn receive(rx: mpsc::Receiver<Message>, mut handle: impl FnMut(Message) + 's
     });
 }
 
+/// Name the windows' icon, which only X11 needs: a Wayland compositor finds it
+/// by the app id. Where one also takes an icon from the window, GTK 4.22 frees
+/// its pictures twice as the window goes, which crashes the launcher. Empty,
+/// not unset: GTK would fall back to the app id, and find the icon.
+fn set_window_icon() {
+    let wayland = gtk::gdk::Display::default().is_some_and(|d| d.backend().is_wayland());
+    gtk::Window::set_default_icon_name(if wayland { "" } else { desktop::app_id() });
+}
+
 pub fn run(launch_uri: Option<String>, force_setup: bool) -> ExitCode {
     let app = adw::Application::builder()
         .application_id(desktop::app_id())
@@ -110,7 +119,7 @@ pub fn run(launch_uri: Option<String>, force_setup: bool) -> ExitCode {
         .build();
     let uri = Rc::new(launch_uri);
     app.connect_startup(|_| {
-        gtk::Window::set_default_icon_name(desktop::app_id());
+        set_window_icon();
         theme::load();
     });
     app.connect_activate(move |app| match uri.as_ref() {
@@ -137,7 +146,7 @@ pub fn run_studio(args: Vec<String>) -> ExitCode {
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
     app.connect_startup(|_| {
-        gtk::Window::set_default_icon_name(desktop::app_id());
+        set_window_icon();
         theme::load();
     });
     app.connect_command_line(|app, line| {
