@@ -10,11 +10,13 @@ use gtk::{gio, glib};
 use crate::config::Config;
 use crate::{butter, desktop, flavor, launch, presence, studio};
 
+mod appearance;
 pub mod controller;
 mod game;
 pub mod graphics;
 pub mod integrations;
 mod page;
+mod plants;
 mod play;
 mod rail;
 mod search;

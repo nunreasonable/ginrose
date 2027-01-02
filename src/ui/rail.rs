@@ -1,16 +1,15 @@
-//! The bar at the left: a stem that grows to the open section, with a rose
+//! The bar at the left: a stem that grows to the open section, with a flower
 //! around its icon. Wide, it also names the sections and the open one's
 //! groups.
 
 use std::cell::{Cell, OnceCell};
-use std::f64::consts::TAU;
 use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::cairo::{self, Context};
 use gtk::{gdk, gsk};
 
-use super::theme;
+use super::{plants, theme};
 
 /// The column the stem and the icons are in.
 const COLUMN: i32 = 68;
@@ -50,7 +49,7 @@ pub struct Rail {
     drawing: gtk::DrawingArea,
     wide: Cell<bool>,
     open: Cell<usize>,
-    /// The section open before, whose rose closes.
+    /// The section open before, whose flower closes.
     before: Cell<usize>,
     /// The group of the open section that is on screen.
     group: Cell<usize>,
@@ -185,6 +184,7 @@ impl Rail {
                 });
             }
         }
+        theme::on_change(&rail.drawing, |drawing| drawing.queue_draw());
         rail.show_names();
         rail.set_open(0);
         rail
@@ -281,7 +281,7 @@ impl Rail {
             cr.rectangle(0.0, from, f64::from(COLUMN), (to - from).max(0.0));
             cr.clip();
             cr.set_source_color(color);
-            stem(cr, height, &middles);
+            stem(cr, height, &middles, &colors);
             let _ = cr.restore();
         }
         if self.wide.get() {
@@ -296,7 +296,7 @@ impl Rail {
                 _ => 0.0,
             };
             if bloom > 0.0 {
-                rose(cr, y, bloom, &colors);
+                flower(cr, y, bloom, &colors);
             }
             let color = match (i == open, hinted) {
                 (true, _) => ink,
@@ -331,15 +331,16 @@ impl Rail {
                 true => &colors.bright,
                 false => &colors.stem,
             });
-            cr.move_to(stem_x(y - 10.0), y - 10.0);
-            curve(cr, (stem_x(y) + 3.0, y), (BRANCH, y));
+            let x = |y| stem_x(colors, y);
+            cr.move_to(x(y - 10.0), y - 10.0);
+            curve(cr, (x(y) + 3.0, y), (BRANCH, y));
             let _ = cr.stroke();
         }
     }
 }
 
-fn stem_x(y: f64) -> f64 {
-    f64::from(COLUMN) / 2.0 + 3.2 * (y / 41.0).sin() + 1.2 * (y / 17.0).sin()
+fn stem_x(colors: &theme::RailColors, y: f64) -> f64 {
+    f64::from(COLUMN) / 2.0 + plants::sway(colors.plant, y)
 }
 
 /// A quadratic curve, which cairo has no call for.
@@ -356,8 +357,8 @@ fn curve(cr: &Context, control: (f64, f64), to: (f64, f64)) {
     );
 }
 
-/// The stem's two edges with its leaves and thorns, open around each icon.
-fn stem(cr: &Context, height: f64, icons: &[f64]) {
+/// The stem's two edges with what grows on it, open around each icon.
+fn stem(cr: &Context, height: f64, icons: &[f64], colors: &theme::RailColors) {
     let near = |y: f64, by: f64| icons.iter().any(|icon| (icon - y).abs() < by);
     cr.set_line_width(1.2);
     for edge in [-1.7, 1.7] {
@@ -366,9 +367,9 @@ fn stem(cr: &Context, height: f64, icons: &[f64]) {
         while y <= height {
             match (near(y, GAP), drawing) {
                 (true, _) => drawing = false,
-                (false, true) => cr.line_to(stem_x(y) + edge, y),
+                (false, true) => cr.line_to(stem_x(colors, y) + edge, y),
                 (false, false) => {
-                    cr.move_to(stem_x(y) + edge, y);
+                    cr.move_to(stem_x(colors, y) + edge, y);
                     drawing = true;
                 }
             }
@@ -376,23 +377,21 @@ fn stem(cr: &Context, height: f64, icons: &[f64]) {
         }
     }
     let _ = cr.stroke();
+    let leaves: Vec<Option<gsk::Path>> = plants::leaves(colors.plant)
+        .iter()
+        .map(|leaf| gsk::Path::parse(leaf).ok())
+        .collect();
     let mut y = 6.0;
     let mut i = 0;
     while y < height - 20.0 {
-        if !near(y, GAP + 6.0) {
-            let side = if i % 2 == 0 { -1.0 } else { 1.0 };
-            let x = stem_x(y) + side * 2.0;
-            if i % 3 == 0 {
-                cr.move_to(x, y - 3.0);
-                cr.line_to(x + side * 5.0, y - 5.0);
-                cr.line_to(x + side, y);
-            } else {
-                let tip = (x + side * 14.0, y - 9.0);
-                cr.move_to(x, y);
-                curve(cr, (x + side * 3.0, y - 9.0), tip);
-                curve(cr, (x + side * 12.0, y), (x, y));
-                cr.line_to(x + side * 9.0, y - 6.0);
-            }
+        if let Some(leaf) = &leaves[i % leaves.len()]
+            && !near(y, GAP + 6.0)
+        {
+            let _ = cr.save();
+            cr.translate(stem_x(colors, y), y);
+            cr.scale(if i % 2 == 0 { -1.0 } else { 1.0 }, 1.0);
+            leaf.to_cairo(cr);
+            let _ = cr.restore();
         }
         y += 14.0;
         i += 1;
@@ -400,40 +399,19 @@ fn stem(cr: &Context, height: f64, icons: &[f64]) {
     let _ = cr.stroke();
 }
 
-/// Two uneven rings of petals around the icon at `y`, `open` from 0 to 1.
-fn rose(cr: &Context, y: f64, open: f64, colors: &theme::RailColors) {
+/// The plant's flower around the icon at `y`, `open` from 0 to 1.
+fn flower(cr: &Context, y: f64, open: f64, colors: &theme::RailColors) {
+    let art = plants::ring(colors.plant);
+    let (width, height) = plants::size(art);
     let _ = cr.save();
     cr.translate(f64::from(COLUMN) / 2.0, y);
     cr.scale(0.35 + 0.65 * open, 0.35 + 0.65 * open);
     cr.rotate((open - 1.0) * 1.2);
-    cr.set_line_width(1.3);
-    let line = colors.bright.with_alpha((open * 2.0).min(1.0) as f32);
-    for (ring, (radius, petals, turn)) in [(24.5, 9, 0.1), (20.5, 8, 0.5)].into_iter().enumerate() {
-        let tips: Vec<(f64, f64)> = (0..petals)
-            .map(|i| {
-                let angle = turn + f64::from(i) / f64::from(petals) * TAU;
-                let radius = radius - f64::from((i * 7 + ring as i32 * 3) % 4) * 0.8;
-                (angle.cos() * radius, angle.sin() * radius)
-            })
-            .collect();
-        cr.new_path();
-        cr.move_to(tips[0].0, tips[0].1);
-        for (i, tip) in tips.iter().enumerate() {
-            let next = tips[(i + 1) % tips.len()];
-            let outside = ((tip.0 + next.0) * 0.55, (tip.1 + next.1) * 0.55);
-            curve(cr, outside, next);
-        }
-        cr.close_path();
-        cr.set_source_color(&colors.ground);
-        let _ = cr.fill_preserve();
-        cr.set_source_color(&line);
-        if ring == 0 {
-            for tip in tips.iter().skip(1).step_by(2) {
-                cr.move_to(tip.0, tip.1);
-                cr.line_to(tip.0 * 0.8, tip.1 * 0.8);
-            }
-        }
-        let _ = cr.stroke();
+    cr.translate(-width / 2.0, -height / 2.0);
+    cr.push_group();
+    let _ = plants::draw(cr, art, &colors.palette);
+    if cr.pop_group_to_source().is_ok() {
+        let _ = cr.paint_with_alpha((open * 2.0).min(1.0));
     }
     let _ = cr.restore();
 }

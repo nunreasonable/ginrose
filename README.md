@@ -77,8 +77,14 @@ cosmetic files put in after Ginrose has checked and rewritten them.
   Linux desktops keep for themselves.
 - Opens the **Play buttons on roblox.com**, and gives the Roblox window its
   icon in taskbars and docks.
-- **Settings in tabs by subject**: Play, Graphics, Game, Integrations and
-  System. Play turns into Stop while Roblox runs. System updates the launcher
+- **Themes.** Rose, Juniper, Lemon, Hibiscus and Sloe each have four colors and
+  a plant that grows in the window, with a dark side and a light one. In
+  **Appearance** you can copy one and change its colors, its plant or the
+  picture behind Play, and write your own CSS (GTK's), applied as you type.
+  Your themes are JSON files in `~/.config/ginrose/themes/`, to share or keep;
+  `ginrose theme off` goes back to Rose if one leaves the window unusable.
+- **Settings by subject**, in a bar at the left, with a search (Ctrl+F). Play
+  turns into Stop while Roblox runs. System updates the launcher
   itself (an install in your home folder; a package is updated as it was
   installed), updates, verifies and repairs Roblox, downloads or updates
   Rosemary, and copies a diagnostic

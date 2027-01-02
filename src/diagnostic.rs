@@ -5,7 +5,7 @@
 use crate::config::{Config, SWITCHES};
 use crate::flavor::{self, Flavor};
 use crate::gamepad::{self, Gamepads};
-use crate::{desktop, gpu, launch, machine, paths, presence, roblox, rosemary};
+use crate::{desktop, gpu, launch, machine, paths, presence, roblox, rosemary, themes};
 
 /// The release this is, as its tag names it.
 const VERSION: &str = include_str!("../VERSION");
@@ -166,6 +166,19 @@ fn settings(config: &Config, lines: &mut Vec<String>) {
         lines.push(format!(
             "wrapper:  {name}, {} word(s) after it",
             config.launch_wrapper.len() - 1
+        ));
+    }
+    if !flavor::is_studio() {
+        // Not the name of one of the user's, which could be anything.
+        let theme = themes::chosen(config);
+        lines.push(format!(
+            "theme:    {}, custom CSS {}",
+            if theme.is_own() {
+                "the user's own"
+            } else {
+                &theme.id
+            },
+            on_off(config.custom_css)
         ));
     }
     lines.push(format!(

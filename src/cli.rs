@@ -2,7 +2,7 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use crate::flavor::{self, Flavor};
-use crate::{config, desktop, integrity, launch, overlay, paths, presence, roblox, ui};
+use crate::{config, desktop, integrity, launch, overlay, paths, presence, roblox, themes, ui};
 
 const USAGE: &str = "usage: ginrose [command]
 
@@ -16,6 +16,8 @@ const USAGE: &str = "usage: ginrose [command]
   install-desktop [--default]
                           add menu entries; --default also opens Roblox links with Ginrose
   uninstall-desktop       remove the menu entries
+  theme [name]            list the launcher's themes, or change to one
+  theme off               go back to the first theme, without custom CSS
   status                  a diagnostic: the system, GPUs, Rosemary, Roblox and settings
   --version               print Ginrose's version
   overlay check           check the files in asset_overlay and say which Roblox would get";
@@ -262,6 +264,16 @@ fn run() -> ExitCode {
             desktop::uninstall();
             ExitCode::SUCCESS
         }
+        Some("theme") if !studio => match themes::cli(args.get(1).map(String::as_str)) {
+            Ok(text) => {
+                println!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{}: {e}", command());
+                ExitCode::FAILURE
+            }
+        },
         Some("status") => cli_status(),
         Some("--version") => {
             println!("{} {}", flavor::current().name(), crate::update::version());

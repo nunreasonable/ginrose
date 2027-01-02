@@ -9,7 +9,9 @@ use gtk::{gdk, glib};
 use super::page::Page;
 use super::rail::{self, Rail};
 use super::search::{self, Place, Search};
-use super::{Shared, controller, game, graphics, integrations, play, save, system, theme};
+use super::{
+    Shared, appearance, controller, game, graphics, integrations, play, save, system, theme,
+};
 use crate::flavor;
 
 /// Narrower than this, the bar at the left shows only icons.
@@ -102,6 +104,13 @@ fn sections(
                 integrations::discord_group(config, toasts),
                 integrations::links_group(toasts),
             ],
+        ),
+        section(
+            "appearance",
+            "Appearance",
+            "M10 3c3 3.5 5 5.8 5 8.5a5 5 0 0 1-10 0C5 8.8 7 6.5 10 3zM10 16.5v-6",
+            "Colors, the plant that grows in the window, and your own CSS.",
+            appearance::groups(config, toasts),
         ),
         section(
             "system",

@@ -72,6 +72,21 @@ const KNOWN_AS: &[(&str, &str)] = &[
     ("Game link or place ID", "profile per game add"),
     ("Anti-aliasing samples", "msaa edges"),
     (
+        "Theme",
+        "color colour dark light skin rose juniper lemon hibiscus sloe",
+    ),
+    ("Plant", "flower rose juniper lemon hibiscus sloe"),
+    ("Accent", "color colour theme"),
+    ("Ground", "color colour theme background"),
+    ("Cards", "color colour theme boxes"),
+    ("Stem", "color colour theme bar"),
+    ("Picture behind Play", "background image wallpaper"),
+    ("Use my CSS", "quickcss style theme custom font"),
+    (
+        "Turn the theme off from a terminal",
+        "broken reset css command",
+    ),
+    (
         "Use my files",
         "asset overlay mods cursor skybox font death sound",
     ),

@@ -57,6 +57,8 @@ pub fn page(
     status.set_paintable(crate::setup::logo(128).paintable().as_ref());
     let button = gtk::Button::with_label("Play");
     button.add_css_class("pill");
+    // Names for the user's CSS.
+    button.add_css_class("play-button");
     button.set_halign(gtk::Align::Center);
     let (progress, bar, line) = super::progress_area();
     line.set_selectable(false);
@@ -208,6 +210,7 @@ pub fn page(
     footer.set_vexpand(false);
     footer.set_margin_top(0);
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.add_css_class("play-page");
     page.append(&status);
     page.append(&footer);
     (theme::with_background(&page), play)

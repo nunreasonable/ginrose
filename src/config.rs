@@ -108,6 +108,10 @@ pub struct Config {
     pub perf_hud_position: String,
     /// The launcher's bar at the left shows the sections' names too.
     pub wide_bar: bool,
+    /// The launcher's theme, by its name or its file's in `themes/`.
+    pub theme: String,
+    /// Whether `custom.css` goes on top of the theme.
+    pub custom_css: bool,
     /// The first-run setup has been through to the end.
     pub setup_done: bool,
     /// Replace some of Roblox's files with the checked ones from
@@ -172,6 +176,8 @@ impl Config {
             vr_depth: crate::vr::DEFAULT_DEPTH,
             perf_hud_position: crate::hud::DEFAULT_POSITION.to_string(),
             wide_bar: true,
+            theme: "rose".into(),
+            custom_css: false,
             setup_done: false,
             overlay_enabled: false,
         };

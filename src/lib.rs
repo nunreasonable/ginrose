@@ -31,6 +31,7 @@ mod setup;
 mod smooth_motion;
 mod studio;
 mod studio_ui;
+mod themes;
 mod ui;
 mod uninstall;
 mod update;
